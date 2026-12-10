@@ -4,7 +4,7 @@ description: Use when the user wants a 3D scene made or rendered in Blender - a 
 compatibility: macOS on Apple silicon, developed against Blender 5.3 (4.x untested), needs ffmpeg on PATH for clips, and network access for Poly Haven assets.
 license: MIT
 metadata:
-  version: "0.2.0"
+  version: "0.1.0"
 ---
 
 # Blender scenes and renders

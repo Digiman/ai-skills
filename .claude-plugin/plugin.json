@@ -1,7 +1,7 @@
 {
   "name": "digiman-skills",
   "description": "Custom Agent Skills for .NET and other developer workflows",
-  "version": "0.6.0",
+  "version": "0.5.0",
   "author": {
     "name": "Andrey Kukharenko"
   },
