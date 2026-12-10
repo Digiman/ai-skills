@@ -5,6 +5,12 @@ Collection releases, newest first. The collection version is `apm.yml` and
 `SKILL.md` (`metadata.version`). Format: one line per changed skill. See
 `AGENTS.md` for the versioning rules.
 
+## 0.5.0
+
+- `blender` 0.1.0: new. Build Blender scenes as headless Python scripts with
+  the bundled bkit helpers, render stills and frame sequences with Cycles on
+  the GPU, and assemble clips with ffmpeg through the `bk` CLI.
+
 ## 0.4.0
 
 - `azure-devops-workitems` 0.4.0: writes and branch creation. `--comment` /
