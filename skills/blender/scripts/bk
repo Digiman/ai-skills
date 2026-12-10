@@ -5,6 +5,9 @@
     bk render scenes/shot.py --preset draft --frames 1 --out renders/shot
     bk encode renders/shot --out renders/shot/clip.mp4
     bk contact renders/shot --out renders/shot/sheet.jpg
+    bk assets search hdri --category studio --limit 10
+    bk assets fetch hdri studio_small_08 --res 2k
+    bk install
 
 `render` runs a scene script in headless Blender with bkit on the import path;
 every flag after the script goes to the script. The other subcommands are plain
@@ -27,7 +30,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
 
-from bkit import blender, video  # noqa: E402
+from bkit import assets, blender, video  # noqa: E402
 
 # Printed by `bk doctor` so the GPU line does not depend on Blender's own output.
 DEVICE_PROBE = """
@@ -88,6 +91,92 @@ def cmd_render(args):
     flags = [flag for flag in flags if flag != "--verbose"]
     cmd = _blender_cmd(binary, "--python-exit-code", "1", "-P", str(script), "--", *flags)
     return _run_blender(cmd, verbose)
+
+
+def cmd_assets(args):
+    """search, list, fetch, path -- the Poly Haven catalogue and the local cache."""
+    if args.assets_command == "search":
+        try:
+            found = assets.search(args.kind, category=args.category, order=args.order, limit=args.limit)
+        except (RuntimeError, ValueError) as exc:
+            print(f"search failed: {exc}", file=sys.stderr)
+            return 1
+        if not found:
+            print("nothing matched")
+            return 0
+        for item in found:
+            detail = ""
+            if item.get("polycount"):
+                detail = f" {item['polycount']} polys"
+            elif item.get("dimensions"):
+                detail = " " + "x".join(str(round(value)) for value in item["dimensions"][:3]) + " mm"
+            print(f"  {item['id'][:34]:34s} {item['downloads']:>9}{detail}  "
+                  f"{', '.join(item['categories'][:4])[:60]}")
+        return 0
+
+    if args.assets_command == "list":
+        for key in assets.installed():
+            print(f"  {key}")
+        return 0
+
+    if args.assets_command == "path":
+        try:
+            for entry in assets.plan(args.kind, args.id, args.resolution, args.maps):
+                print(assets.file_path(args.kind, args.id, args.resolution, entry["filename"]))
+        except (RuntimeError, ValueError) as exc:
+            print(f"path failed: {exc}", file=sys.stderr)
+            return 1
+        return 0
+
+    try:
+        files = assets.download(args.kind, args.id, args.resolution, args.maps)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"fetch failed: {exc}", file=sys.stderr)
+        return 1
+    total = sum(file.stat().st_size for file in files)
+    print(f"fetched {len(files)} file(s), {total / 1e6:.1f} MB into {assets.cache_dir()}")
+    for file in files:
+        print(f"  {file}")
+    return 0
+
+
+def cmd_install(args):
+    """Make `import bkit` work in any Blender session, GUI included.
+
+    Writes a startup script into Blender's user scripts directory. Blender runs
+    it before anything else, so bkit is on the import path from the first
+    command, and bytecode is kept out of the skill folder -- which would
+    otherwise ship to every consumer.
+    """
+    target = args.blender_scripts
+    if target is None:
+        version = blender.version(blender.find_blender()) if blender.find_blender() else None
+        if version is None:
+            print("cannot find Blender; pass --blender-scripts <dir>", file=sys.stderr)
+            return 2
+        # Blender's user directory is named by major.minor: 5.3.1 lives in
+        # .../Blender/5.3/.
+        target = (Path.home() / "Library" / "Application Support" / "Blender"
+                  / f"{version[0]}.{version[1]}")
+
+    startup = target / "scripts" / "startup"
+    startup.mkdir(parents=True, exist_ok=True)
+    script = startup / "blender_kit.py"
+    script.write_text(
+        "# Written by `bk install`. Puts bkit on the import path for every\n"
+        "# Blender session, and keeps Python from writing bytecode into the\n"
+        "# skill folder, which would ship to every consumer of the skill.\n"
+        "import sys\n"
+        "\n"
+        "sys.dont_write_bytecode = True\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n",
+        encoding="utf-8",
+    )
+    print(f"wrote {script}")
+    print("Blender runs startup scripts before any --python expression, so `import bkit` "
+          "now works in any session, GUI or headless.")
+    print("Re-run `bk install` after a Blender upgrade: the path is per version.")
+    return 0
 
 
 def cmd_encode(args):
@@ -186,6 +275,37 @@ def main(argv=None):
     contact.add_argument("--width", type=int, default=480, help="tile width in pixels")
     contact.add_argument("--pattern", default=video.DEFAULT_PATTERN)
     contact.set_defaults(func=cmd_contact)
+
+    assets_parser = sub.add_parser("assets", help="search, list and fetch Poly Haven assets")
+    assets_sub = assets_parser.add_subparsers(dest="assets_command", required=True)
+
+    search = assets_sub.add_parser("search", help="search the Poly Haven catalogue")
+    search.add_argument("kind", choices=sorted(assets.TYPES))
+    search.add_argument("--category", help="category filter, e.g. studio, outdoor, wood")
+    search.add_argument("--order", choices=("popular", "new"), default="popular")
+    search.add_argument("--limit", type=int, default=20)
+    search.set_defaults(func=cmd_assets)
+
+    listing = assets_sub.add_parser("list", help="list the assets in the local cache")
+    listing.set_defaults(func=cmd_assets)
+
+    fetch = assets_sub.add_parser("fetch", help="download an asset into the cache")
+    fetch.add_argument("kind", choices=sorted(assets.TYPES))
+    fetch.add_argument("id")
+    fetch.add_argument("--res", dest="resolution", default="2k")
+    fetch.add_argument("--maps", nargs="+", default=list(assets.DEFAULT_MAPS))
+    fetch.set_defaults(func=cmd_assets)
+
+    path = assets_sub.add_parser("path", help="print where an asset's files belong")
+    path.add_argument("kind", choices=sorted(assets.TYPES))
+    path.add_argument("id")
+    path.add_argument("--res", dest="resolution", default="2k")
+    path.add_argument("--maps", nargs="+", default=list(assets.DEFAULT_MAPS))
+    path.set_defaults(func=cmd_assets)
+
+    install = sub.add_parser("install", help="link bkit into Blender so `import bkit` works anywhere")
+    install.add_argument("--blender-scripts", help="Blender's user scripts directory")
+    install.set_defaults(func=cmd_install)
 
     parsed = parser.parse_args(argv)
     return parsed.func(parsed)

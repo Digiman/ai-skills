@@ -1,10 +1,10 @@
 ---
 name: blender
-description: Use when the user wants a 3D scene made or rendered in Blender - a still, a turntable, an animation, a product shot, a motion-graphics clip - or mentions Blender, bpy, Cycles, EEVEE, or rendering frames or video from a script. Builds the scene as a headless Python script with the bundled bkit helpers, renders drafts, checks the frames visually, and assembles the clip with ffmpeg.
-compatibility: macOS on Apple silicon, developed against Blender 5.3 (4.x untested); needs ffmpeg on PATH for clips.
+description: Use when the user wants a 3D scene made or rendered in Blender - a still, a turntable, an animation, a product shot, a motion-graphics clip - or mentions Blender, bpy, Cycles, EEVEE, or rendering frames or video from a script. Builds the scene as a headless Python script with the bundled bkit helpers, renders drafts, checks the frames visually, and assembles the clip with ffmpeg. Can pull HDRI lighting, PBR textures and ready-made models from Poly Haven into a shared cache.
+compatibility: macOS on Apple silicon, developed against Blender 5.3 (4.x untested), needs ffmpeg on PATH for clips, and network access for Poly Haven assets.
 license: MIT
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Blender scenes and renders
@@ -24,6 +24,25 @@ If it is not, run it by its path under this skill's directory:
 `bk doctor`. It reports Blender, the GPU backend and ffmpeg. If Blender or
 ffmpeg is missing, stop and tell the user what to install. Do not try to
 render without them.
+
+## Assets
+
+The scene will look like a computer graphic until it has a real light source
+and real surfaces. Poly Haven has both, all CC0, and the catalogue is worth
+looking at before building a scene from scratch:
+
+    bk assets search hdri --category studio --limit 10
+    bk assets fetch hdri studio_small_08 --res 2k
+
+Assets land in a cache shared by every project, so fetch once and reuse.
+`bk assets` covers search, fetch, list and path; the scene-side helpers are in
+`bkit.assets_scene` (`hdri_world`, `pbr_material`, `place_model`). See
+[references/assets.md](references/assets.md) for what the catalogue holds, what
+it costs in render time, and the rules.
+
+Reach for assets when the scene is a place, a product or anything with a
+surface. Skip them for abstract or geometric work, where a plain material is
+right.
 
 ## Workflow
 
@@ -63,6 +82,9 @@ render without them.
 - **Cycles is the default engine.** Use `--engine eevee` only when the user
   asks or a draft is too slow to iterate with; its glass and reflections are
   approximations.
+- **Fetch assets only when the user wants them.** A 4k texture set is 80 MB,
+  and the catalogue has thousands of entries; fetch the ones the scene needs,
+  at the resolution the shot needs.
 - **bkit is a thin layer, not a framework.** Where it has nothing for what
   the scene needs, write bpy. Do not edit bkit and do not work around it.
 - **Install nothing without asking**: no add-ons, asset packs or other tools.
@@ -85,8 +107,9 @@ render without them.
 - AgX, Blender's default view transform, desaturates, so bkit applies the
   `AgX - Punchy` look. For colours exactly as specified, pass `--view Standard`.
 - Blender ignores `PYTHONPATH`, so `import bkit` works only in processes
-  started by `bk`. In a Blender session you started yourself, add
-  `<skill-dir>/scripts` to `sys.path` first.
+  started by `bk`. For a Blender session you started yourself -- the GUI, or
+  the Text Editor -- run `bk install` once; it writes a startup script that
+  puts bkit on the import path. See [references/global-setup.md](references/global-setup.md).
 
 ## When to stop
 
