@@ -149,12 +149,25 @@ def installed(kind: str | None = None, root=None) -> list[str]:
 
     With `kind`, only that type is listed.
     """
+    return [cache_key(found_kind, asset_id, resolution)
+            for found_kind, asset_id, resolution, _ in _walk(kind, root)]
+
+
+def cache_stats(kind: str | None = None, root=None) -> tuple[int, int]:
+    """How many assets are in the cache, and how many bytes they take."""
+    folders = list(_walk(kind, root))
+    size = sum(path.stat().st_size for *_, folder in folders for path in folder.rglob("*")
+               if path.is_file())
+    return len(folders), size
+
+
+def _walk(kind: str | None, root):
+    """Yield (kind, asset id, resolution, folder) for everything in the cache."""
     base = cache_dir(root)
     if not base.is_dir():
-        return []
-    keys = []
+        return
     for kind_dir in sorted(base.iterdir()):
-        if not kind_dir.is_dir() or kind_dir.name.startswith("."):
+        if not kind_dir.is_dir() or kind_dir.name not in TYPES:
             continue
         if kind is not None and kind_dir.name != kind:
             continue
@@ -163,8 +176,7 @@ def installed(kind: str | None = None, root=None) -> list[str]:
                 continue
             for resolution in sorted(asset.iterdir()):
                 if resolution.is_dir():
-                    keys.append(cache_key(kind_dir.name, asset.name, resolution.name))
-    return keys
+                    yield kind_dir.name, asset.name, resolution.name, resolution
 
 
 def manifest_path(root=None) -> Path:

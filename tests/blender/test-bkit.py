@@ -17,6 +17,8 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -279,6 +281,190 @@ class VideoCommands(unittest.TestCase):
         (self.frames / "shot_007.png").write_bytes(b"")
         video.encode(self.frames, self.frames / "clip.mp4", pattern="shot_%03d.png")
         self.assertIn(str(self.frames / "shot_%03d.png"), self.calls[0][0])
+
+    def test_encode_without_a_grade_adds_no_filter(self):
+        video.encode(self.frames, self.frames / "clip.mp4")
+        self.assertNotIn("-vf", self.calls[0][0])
+
+    def test_encode_grade_sits_between_the_inputs_and_the_file(self):
+        video.encode(self.frames, self.frames / "clip.mp4", audio=self.frames / "music.wav",
+                     grade="film")
+        cmd = self.calls[0][0]
+        self.assertEqual(cmd.count("-i"), 2)
+        self.assertLess(max(i for i, part in enumerate(cmd) if part == "-i"), cmd.index("-vf"))
+        self.assertLess(cmd.index("-vf"), len(cmd) - 1)
+        self.assertEqual(cmd[cmd.index("-vf") + 1], video.grade_filters("film"))
+
+    def test_grade_image_command(self):
+        source = self.frames / "still_f0001.png"
+        video.grade_image(source, self.frames / "graded.png", "bloom")
+        cmd, kwargs = self.calls[0]
+        self.assertEqual(kwargs, {"check": True})
+        self.assertEqual(cmd[cmd.index("-i") + 1], str(source))
+        self.assertEqual(cmd[cmd.index("-vf") + 1], video.grade_filters("bloom"))
+        self.assertEqual(cmd[cmd.index("-frames:v") + 1], "1")
+        self.assertEqual(cmd[-1], str(self.frames / "graded.png"))
+
+    def test_grade_image_refuses_a_missing_file(self):
+        with self.assertRaises(FileNotFoundError):
+            video.grade_image(self.frames / "nope.png", self.frames / "graded.png", "film")
+
+
+def _label_flow(graph):
+    """Count the chains ffmpeg's -vf can feed and take from, and list dangling labels.
+
+    Returns (chains with no input label, chains with no output label, labels
+    that are filled or used but not both). A graph works as a plain -vf when
+    the first two counts are 1 and the list is empty.
+    """
+    fed = handed_on = 0
+    filled, used = {}, {}
+    for chain in graph.split(";"):
+        head = re.match(r"^((?:\[\w+\])*)(.*)$", chain)
+        # The split is taken as early as the rest of the chain allows, so the
+        # second group holds every trailing label, or none.
+        tail = re.match(r"^(.*?)((?:\[\w+\])*)$", head.group(2))
+        inputs = re.findall(r"\[(\w+)\]", head.group(1))
+        outputs = re.findall(r"\[(\w+)\]", tail.group(2))
+        fed += not inputs
+        handed_on += not outputs
+        for name in inputs:
+            used[name] = used.get(name, 0) + 1
+        for name in outputs:
+            filled[name] = filled.get(name, 0) + 1
+    dangling = sorted(name for name in set(filled) | set(used) if filled.get(name) != used.get(name))
+    return fed, handed_on, dangling
+
+
+class GradeGraphs(unittest.TestCase):
+    """What the grade graphs are made of, short of running them."""
+
+    def test_no_grade_is_no_filter(self):
+        self.assertIsNone(video.grade_filters(None))
+
+    def test_unknown_grade_is_rejected(self):
+        with self.assertRaises(ValueError):
+            video.grade_filters("teal")
+
+    def test_every_stage_runs_in_planar_rgb(self):
+        # eq works in YUV and turns neutral greys green; a split whose halves
+        # end up in different formats blends them into purple.
+        for grade in video.GRADES:
+            graph = video.grade_filters(grade)
+            with self.subTest(grade=grade):
+                self.assertNotIn("eq=", graph)
+                self.assertTrue(graph.startswith("format=gbrp,"))
+                for chain in graph.split(";")[1:]:
+                    self.assertRegex(chain, r"^\[(s\d+|glow|base)\]")
+
+    def test_clean_is_contrast_saturation_and_vignette(self):
+        graph = video.grade_filters("clean")
+        self.assertIn("curves=all='0/0", graph)
+        self.assertIn("hue=s=", graph)
+        self.assertIn("vignette=", graph)
+        self.assertNotIn("split", graph)
+        self.assertNotIn("noise", graph)
+
+    def test_bloom_blurs_the_highlights_and_screens_them_back(self):
+        graph = video.grade_filters("bloom")
+        self.assertIn("split=2[base][glow]", graph)
+        self.assertIn("gblur", graph)
+        self.assertIn("blend=all_mode=screen", graph)
+        self.assertNotIn("noise", graph)
+        self.assertNotIn("vignette", graph)
+        # A preset with no contrast step has only the highlight threshold curve.
+        self.assertEqual(graph.count("curves="), 1)
+
+    def test_film_has_every_stage(self):
+        graph = video.grade_filters("film")
+        for part in ("split=2", "gblur", "screen", "curves=all='0/0", "hue=s=", "vignette=", "noise="):
+            self.assertIn(part, graph)
+
+    def test_the_graph_takes_one_input_and_leaves_one_output(self):
+        # ffmpeg accepts a multi-chain graph as -vf only when the frame feeds
+        # exactly one chain, exactly one chain hands the frame on, and every
+        # label in between is filled once and used once.
+        for grade in video.GRADES:
+            with self.subTest(grade=grade):
+                fed, handed_on, dangling = _label_flow(video.grade_filters(grade))
+                self.assertEqual((fed, handed_on), (1, 1))
+                self.assertEqual(dangling, [])
+
+    def test_a_broken_graph_is_reported_by_the_same_check(self):
+        # The check above is only worth having if it sees a missing label.
+        self.assertNotEqual(_label_flow("split=2[a][b];[a]null")[2], [])
+        self.assertEqual(_label_flow("format=gbrp,split=2[a][b];[b]null[c];[a][c]blend=all_mode=screen")[0:2], (1, 1))
+
+    def test_contrast_curve_is_pivoted_on_mid_grey(self):
+        # ffmpeg curves take points as input/output, so the slope on each side
+        # of the pivot has to be the same.
+        points = [tuple(float(n) for n in point.split("/"))
+                  for point in video._contrast_curve(1.1).split(" ")]
+        self.assertIn((0.5, 0.5), points)
+        below = (points[2][1] - points[1][1]) / (points[2][0] - points[1][0])
+        above = (points[5][1] - points[4][1]) / (points[5][0] - points[4][0])
+        self.assertAlmostEqual(below, 1.1, places=2)
+        self.assertAlmostEqual(above, 1.1, places=2)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+class GradesThroughFfmpeg(unittest.TestCase):
+    """Run every grade through the real encoder on flat colours.
+
+    The tests above cannot see what ffmpeg does with the graph. This one
+    caught two faults that only showed in the picture: greys coming out green
+    by two levels, and the whole frame coming out purple.
+    """
+
+    FFMPEG = shutil.which("ffmpeg")
+
+    def _pixels(self, graph, colour, size=64):
+        done = subprocess.run(
+            [self.FFMPEG, "-loglevel", "error", "-f", "lavfi", "-i",
+             f"color=c={colour}:s={size}x{size}:r=24:d=0.125", "-vf", graph,
+             "-frames:v", "3", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, check=True)
+        self.assertEqual(len(done.stdout) % 3, 0)
+        return done.stdout
+
+    def _mean(self, graph, colour):
+        data = self._pixels(graph, colour)
+        count = len(data) // 3
+        return [sum(data[channel::3]) / count for channel in range(3)]
+
+    def test_neutral_greys_stay_neutral(self):
+        for grade in video.GRADES:
+            for colour in ("0x404040", "0x808080", "0xC0C0C0"):
+                means = self._mean(video.grade_filters(grade), colour)
+                with self.subTest(grade=grade, colour=colour):
+                    self.assertLess(max(means) - min(means), 1.0, means)
+
+    def test_a_primary_colour_does_not_pick_up_a_cast(self):
+        for grade in video.GRADES:
+            data = self._pixels(video.grade_filters(grade), "0xFF0000")
+            count = len(data) // 3
+            means = [sum(data[channel::3]) / count for channel in range(3)]
+            with self.subTest(grade=grade):
+                self.assertLess(abs(means[1] - means[2]), 1.0, means)
+                # Vignetting darkens most of a 64x64 frame, so only "still red".
+                self.assertGreater(means[0], 150.0, means)
+
+    def test_bloom_leaves_what_is_below_the_threshold_alone(self):
+        graph = video.grade_filters("bloom")
+        dark = self._mean(graph, "0x404040")
+        self.assertAlmostEqual(dark[0], 64.0, delta=1.0)
+
+    def test_grade_image_writes_the_still(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "in.png"
+            subprocess.run([self.FFMPEG, "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc2=size=64x64:rate=24:duration=0.05", "-frames:v", "1", str(source)],
+                           check=True)
+            for grade in video.GRADES:
+                out = Path(tmp) / f"{grade}.png"
+                video.grade_image(source, out, grade)
+                with self.subTest(grade=grade):
+                    self.assertGreater(out.stat().st_size, 0)
 
 
 class MissingFfmpeg(unittest.TestCase):

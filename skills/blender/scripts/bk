@@ -3,7 +3,8 @@
 
     bk doctor
     bk render scenes/shot.py --preset draft --frames 1 --out renders/shot
-    bk encode renders/shot --out renders/shot/clip.mp4
+    bk grade renders/shot/still_f0001.png --out renders/shot/graded.png --grade film
+    bk encode renders/shot --out renders/shot/clip.mp4 --grade film
     bk contact renders/shot --out renders/shot/sheet.jpg
     bk assets search hdri --category studio --limit 10
     bk assets fetch hdri studio_small_08 --res 2k
@@ -31,6 +32,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
 
 from bkit import assets, blender, video  # noqa: E402
+
+# The startup script `bk install` writes into Blender's user folder.
+HOOK_NAME = "blender_kit.py"
 
 # Printed by `bk doctor` so the GPU line does not depend on Blender's own output.
 DEVICE_PROBE = """
@@ -64,6 +68,12 @@ def cmd_doctor(_args):
         print(f"blender   {binary} ({label})")
         for line in _probe_devices(binary):
             print(f"          {line}")
+        if found is not None:
+            hook = _blender_user_dir(found) / "scripts" / "startup" / HOOK_NAME
+            if hook.is_file():
+                print(f"          GUI hook installed: `import bkit` works in the Blender GUI")
+            else:
+                print("          GUI hook not installed - run `bk install` to use bkit in the Blender GUI")
 
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
@@ -71,6 +81,9 @@ def cmd_doctor(_args):
         ok = False
     else:
         print(f"ffmpeg    {ffmpeg}")
+
+    count, size = assets.cache_stats()
+    print(f"assets    {assets.cache_dir()} ({count} installed, {size / 1e6:.0f} MB)")
     return 0 if ok else 1
 
 
@@ -154,14 +167,11 @@ def cmd_install(args):
         if version is None:
             print("cannot find Blender; pass --blender-scripts <dir>", file=sys.stderr)
             return 2
-        # Blender's user directory is named by major.minor: 5.3.1 lives in
-        # .../Blender/5.3/.
-        target = (Path.home() / "Library" / "Application Support" / "Blender"
-                  / f"{version[0]}.{version[1]}")
+        target = _blender_user_dir(version)
 
     startup = target / "scripts" / "startup"
     startup.mkdir(parents=True, exist_ok=True)
-    script = startup / "blender_kit.py"
+    script = startup / HOOK_NAME
     script.write_text(
         "# Written by `bk install`. Puts bkit on the import path for every\n"
         "# Blender session, and keeps Python from writing bytecode into the\n"
@@ -182,11 +192,21 @@ def cmd_install(args):
 def cmd_encode(args):
     try:
         video.encode(args.frames_dir, args.out, fps=args.fps, crf=args.crf,
-                     audio=args.audio, pattern=args.pattern)
+                     audio=args.audio, pattern=args.pattern, grade=args.grade)
     except (FileNotFoundError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"encode failed: {exc}", file=sys.stderr)
         return 1
     print(f"wrote {args.out}")
+    return 0
+
+
+def cmd_grade(args):
+    try:
+        video.grade_image(args.source, args.out, args.grade)
+    except (FileNotFoundError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"grade failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out} ({args.grade})")
     return 0
 
 
@@ -199,6 +219,14 @@ def cmd_contact(args):
         return 1
     print(f"wrote {args.out}")
     return 0
+
+
+def _blender_user_dir(version):
+    """Blender's folder for one version of its user scripts.
+
+    It is named by major.minor, so 5.3.1 keeps its files in .../Blender/5.3/.
+    """
+    return Path.home() / "Library" / "Application Support" / "Blender" / f"{version[0]}.{version[1]}"
 
 
 def _blender_cmd(binary, *args):
@@ -251,12 +279,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="bk", description="Build and render Blender scenes.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("doctor", help="show Blender, GPU and ffmpeg status").set_defaults(func=cmd_doctor)
+    sub.add_parser("doctor", help="show Blender, GPU, ffmpeg and the asset cache").set_defaults(func=cmd_doctor)
 
     render = sub.add_parser("render", help="run a scene script in headless Blender")
     render.add_argument("script", help="scene script; every flag after it goes to the script")
     render.add_argument("flags", nargs=argparse.REMAINDER)
     render.set_defaults(func=cmd_render)
+
+    grade = sub.add_parser("grade", help="grade one still, to judge the look before encoding a clip")
+    grade.add_argument("source")
+    grade.add_argument("--out", required=True)
+    grade.add_argument("--grade", required=True, choices=video.GRADES)
+    grade.set_defaults(func=cmd_grade)
 
     encode = sub.add_parser("encode", help="turn a frame sequence into an mp4")
     encode.add_argument("frames_dir")
@@ -264,6 +298,7 @@ def main(argv=None):
     encode.add_argument("--fps", type=int, default=24)
     encode.add_argument("--crf", type=int, default=18)
     encode.add_argument("--audio", help="sound file to mux in")
+    encode.add_argument("--grade", choices=video.GRADES, help="grade the frames on the way in")
     encode.add_argument("--pattern", default=video.DEFAULT_PATTERN)
     encode.set_defaults(func=cmd_encode)
 

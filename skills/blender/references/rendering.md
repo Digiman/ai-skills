@@ -42,6 +42,44 @@ Looks for AgX: `None`, `AgX - Punchy`, `AgX - Greyscale`,
 `AgX - Very Low Contrast`. The other transforms take `None` and the plain
 `... Contrast` names. Pass one with `render.run(args, look="...")`.
 
+## Grades
+
+A grade is a set of ffmpeg filters run on the rendered frames when they are
+encoded, so it costs no render time and leaves `renders/<name>/` untouched:
+
+    bk grade renders/shot/still_f0001.png --out renders/shot/graded.png --grade film
+    bk encode renders/shot --out renders/shot/clip.mp4 --grade film
+
+Grade a still first and open it next to the ungraded one. A grade changes the
+deliverable, so it goes on the clip the user agreed to and not on spec.
+
+| Grade | What it does | For |
+| --- | --- | --- |
+| `clean` | a little more contrast and colour, a soft vignette | product shots, anything that should simply look good |
+| `bloom` | highlights bleed into their surroundings | emissive surfaces and lamps on a scene darker than they are |
+| `film` | bloom, contrast, a vignette and fine grain | a clip that should look filmed rather than rendered |
+
+`bloom` on a bright scene lifts the whole frame into a haze, because the
+background is as bright as the highlights: use `clean` or `film` there. The
+numbers behind the presets are in `scripts/bkit/video.py`, tuned by eye on the
+template scene at 1280x720; change them there, never in a scene script.
+
+Grading 48 frames at 1280x720 takes under a second, and the grain in `film`
+grew the clip by about 3 %.
+
+**If you touch the filter graphs, keep every stage in planar RGB**
+(`format=gbrp`). Two faults hide in ffmpeg's format negotiation and both are
+quiet:
+
+- `eq` has no planar RGB mode, so ffmpeg converts to YUV behind it, and its
+  saturation pulls neutral greys about two levels towards green.
+- The two halves of a `split` can end up in different pixel formats, and
+  `blend` then turns the whole frame purple.
+
+`tests/blender/test-bkit.py` runs every grade through the real ffmpeg on flat
+greys and reds and fails on either, so run it after a change. Looking at the
+graded still is still the last check.
+
 ## Time
 
 Measured on an M4 Pro with the Metal GPU, on the bundled template scene:

@@ -14,7 +14,8 @@ Collection releases, newest first. The collection version is `apm.yml` and
   models into a cache shared by every project (`~/.cache/blender-kit`);
   `bkit.assets_scene` applies them to a scene (`hdri_world`, `pbr_material`,
   `place_model`). `bk install` writes a Blender startup script so `import bkit`
-  works in any session, GUI included.
+  works in any session, GUI included. Colour grades applied after the render
+  (`bk grade`, `bk encode --grade`): clean, bloom and film.
 
 ## 0.4.0
 

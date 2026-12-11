@@ -47,7 +47,9 @@ close-up. Going bigger costs bandwidth and memory for detail nobody sees.
 
 ## Using them
 
-The scene-side helpers are in `bkit.assets_scene`:
+The scene-side helpers are in `bkit.assets_scene`. A scene built on them starts
+from `assets/scene_template_assets.py`, which fetches nothing by itself and
+stops with the `bk assets fetch` command when an asset is missing:
 
     from bkit import assets_scene
     from bkit.assets import cache_dir
@@ -56,7 +58,8 @@ The scene-side helpers are in `bkit.assets_scene`:
                             strength=1.0, rotation_deg=90)
     floor = assets_scene.pbr_material("Floor",
                                       cache_dir() / "texture/laminate_floor_02/2k",
-                                      tile_m=1.7)
+                                      tile_m=1.7, size_m=200)
+    objects.plane("Ground", size=200, mat=floor)
     assets_scene.place_model(cache_dir() / "model/sofa_02/1k/sofa_02_1k.gltf",
                              at=(2.0, -1.0, 0), rotation_deg=20)
 
@@ -64,9 +67,11 @@ The scene-side helpers are in `bkit.assets_scene`:
 metal and glass, and shows as the background. Turn the world's strength down
 when the scene also has lamps, or the two fight each other.
 
-`pbr_material` tiles the maps so one texture covers `tile_m` metres. Poly Haven
-states each texture's real-world size -- a 1.7 m tile must be tiled at 1.7 m,
-or the planks come out the wrong size.
+`pbr_material` takes two sizes. `tile_m` is the real size of one tile of the
+texture, as Poly Haven states it, and `size_m` is the width of the surface it
+goes on, in Blender units. Both are needed: with `tile_m` alone the texture is
+stretched once over the whole surface, and a 200 m floor gets planks the size
+of a room.
 
 `place_model` puts the model's bottom centre on the floor at the given point,
 so the origin of the downloaded file does not matter.

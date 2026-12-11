@@ -185,6 +185,33 @@ class Downloads(unittest.TestCase):
     def test_installed_on_an_empty_cache(self):
         self.assertEqual(mod.installed(root=self.root), [])
 
+    def test_cache_stats_count_assets_and_their_bytes(self):
+        with mock.patch.object(mod, "fetch_json", return_value=HDRI_FILES), \
+                mock.patch.object(mod, "checksum", return_value="h2"), \
+                mock.patch.object(mod.urllib.request, "urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b"12345"
+            mod.download("hdri", "studio_small_08", "2k", root=self.root)
+        self.assertEqual(mod.cache_stats(root=self.root), (1, 5))
+        self.assertEqual(mod.cache_stats("texture", root=self.root), (0, 0))
+
+    def test_cache_stats_count_the_files_inside_a_model(self):
+        # A model is a folder with a textures/ folder inside it, not one file.
+        textures = mod.asset_dir("model", "sofa_02", "1k", self.root) / "textures"
+        textures.mkdir(parents=True)
+        (textures.parent / "sofa.gltf").write_bytes(b"1234")
+        (textures / "diff.jpg").write_bytes(b"12345678")
+        self.assertEqual(mod.cache_stats(root=self.root), (1, 12))
+
+    def test_cache_stats_on_an_empty_cache(self):
+        self.assertEqual(mod.cache_stats(root=self.root), (0, 0))
+
+    def test_a_catalogue_file_and_an_unknown_folder_are_not_assets(self):
+        mod.cache_dir(self.root).mkdir(parents=True, exist_ok=True)
+        (mod.cache_dir(self.root) / "catalogue-hdris.json").write_bytes(b"{}{}{}{}{}")
+        (mod.cache_dir(self.root) / "other" / "x" / "2k").mkdir(parents=True)
+        self.assertEqual(mod.installed(root=self.root), [])
+        self.assertEqual(mod.cache_stats(root=self.root), (0, 0))
+
 
 class Search(unittest.TestCase):
     CATALOGUE = {

@@ -9,19 +9,9 @@ The shape of a scene script never changes: read the flags, reset the scene,
 build it, hand the flags to render.run(). Use plain bpy wherever bkit has
 nothing for what you need.
 
-To use Poly Haven assets, fetch them first and point at the cache:
-
-    bk assets fetch hdri studio_small_08 --res 2k
-    bk assets fetch texture laminate_floor_02 --res 2k
+For a scene lit by an HDRI, with textured surfaces and ready-made models,
+start from scene_template_assets.py instead.
 """
-from pathlib import Path
-
-from bkit import anim, camera, lights, materials, objects, render, scene
-from bkit.assets import cache_dir
-from bkit.args import scene_args
-
-args = scene_args()
-CACHE = cache_dir()
 
 from bkit import anim, camera, lights, materials, objects, render, scene
 from bkit.args import scene_args
@@ -51,12 +41,6 @@ lens = objects.sphere("Lens", radius=0.5, location=(1.2, -1.7, 0.5), mat=materia
 
 lights.three_point(target=(0, 0, 0.6), distance=8)
 lights.world()
-
-# With an HDRI, drop the light rig and use the photo instead -- it lights the
-# scene, reflects in metal and glass, and shows as the background:
-#
-# from bkit import assets_scene
-# assets_scene.hdri_world(CACHE / "hdri/studio_small_08/2k/studio_small_08_2k.hdr")
 
 # --- motion ------------------------------------------------------------------
 camera.orbit_rig(target=(0, 0, 0.6), distance=9.9, height=3.4, lens=45,

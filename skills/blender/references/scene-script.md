@@ -82,19 +82,28 @@ look_offset)` returns `(pivot, camera)` with the orbit already keyframed.
 `animation(start, end, out_dir)`, `run(args, **overrides)`. A still is
 written as `still_fNNNN.png`, a sequence as `frame_NNNN.png`.
 
+**assets_scene** - `hdri_world(path, *, strength, rotation_deg)`,
+`pbr_material(name, folder, *, tile_m, size_m)`,
+`place_model(path, at, *, rotation_deg, scale)`. They take files that
+`bk assets fetch` has put in the cache; see [assets.md](assets.md).
+
 ## Where bkit stops
 
-bkit covers primitives, Principled materials, lights, a camera rig, keyframes
-and render settings. Everything else is `bpy` on the objects bkit returned:
+bkit covers primitives, Principled materials, lights, a camera rig, keyframes,
+render settings and Poly Haven assets. Everything else is `bpy` on the objects
+bkit returned:
 
-- **Textured or procedural materials**: add nodes to `mat.node_tree`
+- **Procedural materials**: add nodes to `mat.node_tree`
   (`nodes.new("ShaderNodeTexNoise")`, `ShaderNodeBump`, ...) and link them to
-  the Principled BSDF's inputs.
+  the Principled BSDF's inputs. For a texture set from Poly Haven, use
+  `assets_scene.pbr_material`.
 - **Modifiers, constraints, parenting, geometry nodes**: `obj.modifiers.new`,
   `obj.constraints.new`, `obj.parent`.
-- **Image-based lighting**: an Environment Texture node in `world.node_tree`.
+- **Image-based lighting of your own**: an Environment Texture node in
+  `world.node_tree`. For a Poly Haven HDRI, use `assets_scene.hdri_world`.
 - **Compositing**: in Blender 5.x the tree is `scene.compositing_node_group`.
-- **Importing models**: `bpy.ops.import_scene.gltf(filepath=...)`,
+- **Importing models**: `assets_scene.place_model` stands a glTF on the
+  floor. For anything else, `bpy.ops.import_scene.gltf(filepath=...)`,
   `bpy.ops.wm.obj_import`, `bpy.ops.import_scene.fbx`.
 - **Depth of field**: `camera.data.dof.use_dof = True`, then `focus_object` or
   `focus_distance`, and `aperture_fstop`.

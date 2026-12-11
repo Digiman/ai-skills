@@ -5,8 +5,21 @@
 - **The skill itself.** `~/.agents/skills/blender` is a link to the skill
   folder, and the harness directories link to that. Every agent finds it, in
   every project, without anything being set up per project.
-- **The CLI.** `bk` sits in `~/.local/bin`, which is on `PATH`.
+- **The CLI.** `bk` sits in `~/.local/bin`. That is on `PATH` in the user's
+  own terminal, because the shell profile adds it. An agent's shell often
+  skips the profile, so there `bk` is not found even where it is installed:
+  run it by its path, `python3 <skill-dir>/scripts/bk ...`. A link in a
+  directory that is always on `PATH` fixes that for good, and needs the user
+  to run it once because the directory is root's:
+
+      sudo ln -s ~/.agents/skills/blender/scripts/bk /usr/local/bin/bk
+
 - **The asset cache.** `~/.cache/blender-kit`, shared by every project.
+- **The Blender GUI hook.** `bk install` writes it once per machine and per
+  Blender version, see below.
+
+`bk doctor` reports all four: where the kit is, what Blender and GPU it can
+see, whether the GUI hook is in place, and how much is in the asset cache.
 
 ## What lives in a project
 
@@ -39,8 +52,9 @@ the first command in any session, GUI included. The script also turns off
 bytecode writing: the skill folder ships to every consumer, and a
 `__pycache__` in it would ship too.
 
-The path is per Blender version, so re-run `bk install` after an upgrade. It
-points at the skill folder, so updating the skill needs no second step.
+The path is per Blender version, so re-run `bk install` after an upgrade; the
+"GUI hook" line of `bk doctor` says when it is missing. The script points at
+the skill folder, so updating the skill needs no second step.
 
 On Windows the same directory is `%APPDATA%\Blender Foundation\Blender\<version>\scripts\startup`.
 
@@ -54,6 +68,7 @@ is what the `bk` CLI and the tests use. The modules that need `bpy` --
 
 ## Keeping the cache honest
 
+    bk doctor                         # cache location, asset count and size
     bk assets list                    # what is installed
     rm -rf ~/.cache/blender-kit       # start over; assets are re-fetchable
 

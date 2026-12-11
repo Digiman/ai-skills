@@ -16,14 +16,15 @@ everything else is plain `bpy`.
 
 Run every command from the **project directory**, not from this skill's
 directory, so scripts and renders land in the project. `bk` should be on PATH.
-If it is not, run it by its path under this skill's directory:
-`python3 <skill-dir>/scripts/bk ...`.
+Agent shells often skip the user's shell profile, so it can be missing there
+even where it is installed: then run it by its path under this skill's
+directory, `python3 <skill-dir>/scripts/bk ...`.
 
 ## Before anything
 
-`bk doctor`. It reports Blender, the GPU backend and ffmpeg. If Blender or
-ffmpeg is missing, stop and tell the user what to install. Do not try to
-render without them.
+`bk doctor`. It reports Blender, the GPU backend, ffmpeg, the asset cache and
+whether the Blender GUI can import bkit. If Blender or ffmpeg is missing,
+stop and tell the user what to install. Do not try to render without them.
 
 ## Assets
 
@@ -42,13 +43,16 @@ it costs in render time, and the rules.
 
 Reach for assets when the scene is a place, a product or anything with a
 surface. Skip them for abstract or geometric work, where a plain material is
-right.
+right. A scene built on them starts from
+[assets/scene_template_assets.py](assets/scene_template_assets.py).
 
 ## Workflow
 
 1. **Write the scene script** at `scenes/<name>.py` in the project, starting
-   from [assets/scene_template.py](assets/scene_template.py). Its shape never
-   changes: `scene_args()`, `scene.reset()`, build, `render.run(args)`. See
+   from [assets/scene_template.py](assets/scene_template.py), or from
+   [assets/scene_template_assets.py](assets/scene_template_assets.py) when the
+   scene uses Poly Haven assets. The shape never changes: `scene_args()`,
+   `scene.reset()`, build, `render.run(args)`. See
    [references/scene-script.md](references/scene-script.md) for what bkit
    offers and where plain bpy takes over.
 2. **Draft a still**:
@@ -59,15 +63,22 @@ right.
    (`--frames 1-48`), then
    `bk contact renders/<name> --out renders/<name>/sheet.jpg --every 6`.
    Look at the sheet, fix the script, repeat.
-4. **Render final only when the draft is right**, or when the user asked for a
+4. **Agree on the look** once the picture is right. A grade is applied after
+   the render, so it costs no render time:
+   `bk grade renders/<name>/still_f0001.png --out renders/<name>/graded.png --grade film`.
+   Open the graded still next to the ungraded one and show the user both.
+   Offer a grade when the result is meant to look filmed rather than rendered;
+   never apply one unasked. The presets are in
+   [references/rendering.md](references/rendering.md).
+5. **Render final only when the draft is right**, or when the user asked for a
    final outright: `--preset anim` for a sequence, `--preset final` for a
    still. Estimate the time first, as described in
    [references/rendering.md](references/rendering.md), and ask when it looks
    longer than about ten minutes.
-5. **Assemble**:
-   `bk encode renders/<name> --out renders/<name>/clip.mp4`, with `--audio`
-   when the user has a sound file. Look at the contact sheet once more and
-   report.
+6. **Assemble**:
+   `bk encode renders/<name> --out renders/<name>/clip.mp4 --grade <grade>`,
+   with `--audio` when the user has a sound file. Look at the contact sheet
+   once more, and at a frame of the clip, then report.
 
 ## Rules
 
@@ -87,6 +98,9 @@ right.
   at the resolution the shot needs.
 - **bkit is a thin layer, not a framework.** Where it has nothing for what
   the scene needs, write bpy. Do not edit bkit and do not work around it.
+- **Keep the render as rendered.** A grade belongs to the clip the user agreed
+  to, not to the frames: leave `renders/<name>/` untouched and write the
+  graded still or clip beside it.
 - **Install nothing without asking**: no add-ons, asset packs or other tools.
   If a scene needs external assets, say which ones and where they would come
   from.
@@ -116,7 +130,8 @@ right.
 Hand back, in one message:
 
 - the paths to the frames, the contact sheet and the clip;
-- the preset used and the seconds per frame that `bk` printed;
+- the preset used, the seconds per frame that `bk` printed, and the grade if
+  there is one;
 - which output is a draft and which is final;
 - anything that differs from what the user asked for.
 
