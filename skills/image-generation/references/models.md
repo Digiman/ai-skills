@@ -1,6 +1,6 @@
 # Image models and prices
 
-Checked against the live OpenRouter catalog on **2026-12-11**. The catalog is
+Checked against the live OpenRouter catalog on **2026-12-13**. The catalog is
 the source of truth: run
 
 ```bash
@@ -18,6 +18,8 @@ response.
 - `supported_parameters.aspect_ratio.values` — aspect ratios;
 - `supported_parameters.input_references.max` — reference limit;
 - `supported_parameters.background.values` — transparent/opaque support;
+- `supported_parameters.output_format.values` — the formats the model can
+  emit, such as `png` and `jpeg`;
 - `input_modalities` — whether the model takes image input at all.
 
 The per-model endpoint adds provider-level limits:
@@ -42,7 +44,8 @@ Limits are from the live catalog; prices are measured where marked.
 | `google/gemini-nano-banana-2.1` | 14 | 1K, 2K, 4K | 14 | previous generation, same niche |
 | `google/gemini-3.1-flash-image` | 14 | 512, 1K, 2K, 4K | 14 | fast, many references |
 | `google/gemini-3-pro-image` | 14 | 1K, 2K, 4K | 10 | careful edits, text in image |
-| `bytedance-seed/seedream-5-5` | 10 | 1K, 1.5K, 2K | 18 | painterly and cinematic style |
+| `bytedance-seed/seedream-5-0-flash` | 14 | 1K, 1.5K, 2K | 18 | cheapest tested still, measured **$0.018**; transparent only from a reference |
+| `bytedance-seed/seedream-5-5` | 10 | 1K, 1.5K, 2K | 18 | painterly and cinematic style; named by the provider for text-to-transparent |
 | `black-forest-labs/flux-3-1-image` | 10 | 1K, 1.5K, 2K, 2.5K, 3.5K, 4K | 16 | product and graphic work |
 | `minimax/minimax-h3-image` | 16 | 1K, 2K, 4K | 24 | many references, unusual shapes |
 | `openai/gpt-image-2.6-flare` | 16 | not advertised | 15 | instruction following, text |
@@ -73,6 +76,9 @@ To measure a new model, take the balance before and after one image, or read
 | `gemini-nano-banana-3`, 1K, 4:5, short text | **$0.042** |
 | `gemini-nano-banana-3`, 1K, 9:16, short text | **$0.048** |
 | `gemini-nano-banana-3`, 1K, 4:5, two-line text | **$0.062** |
+| `gemini-nano-banana-3`, 1K, 1:1, transparent background | **$0.040** |
+| `gemini-2.5-flash-image`, 16:9 and 4:5, two references | **$0.039** |
+| `seedream-5-0-flash`, 1K, 16:9, as JPEG and as PNG | **$0.018** |
 
 Do not carry these numbers to other models. Nano Banana and Gemini 3 Pro price
 differently.
@@ -103,13 +109,30 @@ of them, there is room for two more.
 twice or moves it in time. The project learned this with a star that was
 already visible in the previz frame: feeding the star reference duplicated it.
 
+**The first reference wins a conflict.** A composition frame that already
+shows a character overrides the character portrait: on `gemini-2.5-flash-image`
+the result copied the previz snowman, not the portrait. With a composition
+frame that has no character, the portrait was used: scene, snowball count and
+buttons matched, hat shape and face drifted. A locked keyframe as the first
+reference is the strict route.
+
 **`--background transparent` only works when the model advertises
 `background`.** The CLI checks and errors early. If the model does not support
-it, render on a flat colour and key it out later.
+it, render on a flat colour and key it out later. The result must be PNG; on
+`gemini-nano-banana-3` a 1K transparent image came back as RGBA with 74 % of
+the pixels fully transparent and about 1 % semi-transparent speckles around
+the object.
 
-**Output format follows the model.** The script writes the bytes returned by
-the API. A `.png` extension does not convert a JPEG payload; check the magic
-bytes if the format matters.
+**Transparency can require a reference.** `seedream-5-0-flash` answered HTTP 400
+`makes transparent images only from a reference image` and named `seedream-5-5`
+for text-to-transparent. The catalog does not advertise this; the request fails
+before any charge.
+
+**The output format is requested, then checked.** `seedream-5-0-flash` answers
+in JPEG by default, whatever the file is named. The CLI sends `output_format`
+to match the output's extension when the model advertises it, forces PNG for a
+transparent background, and warns if the returned bytes are still another
+format. The sidecar records the format that was actually written.
 
 ## How to refresh this knowledge
 

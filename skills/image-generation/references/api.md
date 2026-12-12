@@ -16,6 +16,7 @@ The CLI sends:
   "prompt": "a small snowman in a night forest",
   "response_format": "b64_json",
   "aspect_ratio": "16:9",
+  "output_format": "png",
   "input_references": [
     {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}
   ]
@@ -24,7 +25,9 @@ The CLI sends:
 
 Only parameters advertised by the chosen model are sent. `resolution` and
 `background` are omitted when the catalog does not list them; passing them
-explicitly to such a model is an error before the request.
+explicitly to such a model is an error before the request. `output_format` is
+sent only when the model advertises it: the format matching the output file's
+extension, or `png` for a transparent background.
 
 Response:
 
@@ -83,6 +86,7 @@ For every generated image, `<out>.json` contains:
   "aspect_ratio": "16:9",
   "resolution": null,
   "background": null,
+  "format": "png",
   "refs": ["/abs/path/previz.png", "/abs/path/character.png"],
   "ref_limit": 3,
   "out": "/abs/path/keyframes/s3.png",
@@ -97,6 +101,7 @@ For every generated image, `<out>.json` contains:
 ```
 
 This is enough to rebuild the request later, including the reference order.
+`format` is the format read from the written bytes, not from the file name.
 It is not a copy of the images; those live next to it.
 
 ## Error map
@@ -106,6 +111,7 @@ It is not a copy of the images; those live next to it.
 | 400 | `must have between 0 and N items` | too many references | count the source frame; drop a reference |
 | 400 | `Gemini could not generate an image (STOP)` | prompt filtered | reword once, then stop |
 | 400 | unsupported parameter | model has no such knob | check `models`; omit the flag |
+| 400 | `makes transparent images only from a reference image` | no text-to-transparent on this model | add a reference, or use the model the message names |
 | 402 | `in_flight_budget_exhausted` | another job is in flight | the CLI waits 120 s and retries once |
 | 402 | credits | balance exhausted | top up; `balance` |
 | 429 | rate limit | too many requests | the CLI retries 5/15/45 s |

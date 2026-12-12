@@ -47,12 +47,12 @@ for identity:
 
 ```bash
 python3 <skill-dir>/scripts/image.py generate \
-    --prompt-file prompts/s4a.txt \
+    --prompt-file prompts/s4a.txt --model google/gemini-nano-banana-3 \
     --ref renders/frame_0360.png keyframes/character.png \
-    --out keyframes/s4a.png --aspect 16:9 --resolution 2K
+    --out keyframes/s4a.png --aspect 16:9 --resolution 1K
 ```
 
-Three things break consistency every time:
+Four things break consistency every time:
 
 1. **No character reference.** The model invents the character again in every
    shot: proportions, hat and face drift.
@@ -60,6 +60,15 @@ Three things break consistency every time:
    composition reference and puts the character where the portrait was.
 3. **A reference for something already in the frame.** The object is drawn
    twice, or moved earlier than the story allows.
+4. **A character in the composition reference.** The model draws the first
+   reference's character and ignores the portrait. Use a composition frame
+   without the character, or a locked keyframe as the first reference.
+
+The second reference is followed loosely. Measured on `gemini-2.5-flash-image`
+with a character-free composition frame: scene, snowball count and buttons
+matched the portrait; the hat shape and the face did not. State the character's
+features in the prompt as well as in the reference, and check the result
+against the portrait.
 
 The source frame counts toward the model's reference limit. On a model with a
 limit of 3, a previz frame plus a character leaves one slot. Spend it on the
@@ -95,9 +104,9 @@ A useful character sheet shows:
 ```json
 {
   "defaults": {
-    "model": "google/gemini-2.5-flash-image",
+    "model": "google/gemini-nano-banana-3",
     "aspect": "16:9",
-    "resolution": "2K",
+    "resolution": "1K",
     "out_dir": "keyframes"
   },
   "items": [

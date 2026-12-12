@@ -46,6 +46,7 @@ Start from the task, not the brand:
 | Need | Start with | Why |
 |---|---|---|
 | Fast drafts, many stills | `google/gemini-2.5-flash-image` | cheap, no resolution knob, 3 references |
+| Cheapest tested still | `bytedance-seed/seedream-5-0-flash` | measured $0.018, 14 references, PNG or JPEG |
 | Same character across shots | `google/gemini-nano-banana-3` | up to 14 references, 1K–8K |
 | Careful edits, text in image | `google/gemini-3-pro-image` | strong instruction following, 1K–4K |
 | Painterly style | `bytedance-seed/seedream-5-5` | 1K–2K, strong style |
@@ -82,9 +83,9 @@ instruction**:
 
 ```bash
 python3 <skill-dir>/scripts/image.py generate \
-    --prompt-file prompts/s3.txt \
+    --prompt-file prompts/s3.txt --model google/gemini-nano-banana-3 \
     --ref renders/frame_0300.png keyframes/character.png \
-    --out keyframes/s3.png --aspect 16:9 --resolution 2K
+    --out keyframes/s3.png --aspect 16:9 --resolution 1K
 ```
 
 - **First reference** — composition, camera and blocking. A previz frame or a
@@ -102,6 +103,13 @@ Do not pass a reference for something that is already visible in the source
 frame. The model tends to draw it twice or place it too early. Describe it in
 words instead.
 
+**The first reference wins a conflict.** If the composition frame already shows
+a character, the model draws that one and ignores the character portrait. Use
+a composition frame without the character. Even then the portrait is followed
+loosely: on `gemini-2.5-flash-image` a clean composition frame gave the right
+scene, snowball count and buttons, but the hat shape and face drifted. When
+identity has to be exact, make a locked keyframe the first reference.
+
 Do not take a frame at the moment of an event. At the landing frame the model
 may draw both the falling and the landed object. Take the frame a second
 earlier, where the action is still in progress.
@@ -114,9 +122,10 @@ python3 <skill-dir>/scripts/image.py generate \
     --prompt "a small snowman in a night forest, warm star light" \
     --out keyframes/s1.png --aspect 16:9
 
-# transparent background, when the model supports it
+# transparent background, when the model supports it; the output must be PNG
 python3 <skill-dir>/scripts/image.py generate \
     --prompt "a golden five-pointed star, flat vector" \
+    --model google/gemini-nano-banana-3 \
     --out assets/star.png --background transparent
 
 # check the plan without spending
@@ -126,9 +135,21 @@ python3 <skill-dir>/scripts/image.py generate ... --dry-run
 `--dry-run` validates the model, parameters and reference count, prints the
 balance, and sends nothing. It is free; use it before a batch.
 
+**A transparent background needs PNG.** The CLI forces PNG when the model
+offers a choice of output format, and refuses before spending when a model can
+only emit JPEG. Some models make a transparent image only from a reference:
+`seedream-5-0-flash` answered `makes transparent images only from a reference
+image` and named `seedream-5-5` as its text-to-transparent model.
+
+The file holds the bytes the API returned, so its real format can differ from
+its name. The CLI asks for the format that matches the extension when the model
+offers `output_format`, prints a warning if the payload still differs, and
+records the real format in the sidecar.
+
 The result is written to `--out`, with a sidecar at `<out>.json` containing the
-model, prompt, reference paths, parameters, byte size, actual cost and the
-balance before and after. Never overwrite an existing image without `--force`.
+model, prompt, reference paths, parameters, byte size, real format, actual cost
+and the balance before and after. Never overwrite an existing image without
+`--force`.
 
 ## Batch
 
@@ -138,9 +159,9 @@ the manifest are relative to the manifest file; that makes the set portable.
 ```json
 {
   "defaults": {
-    "model": "google/gemini-2.5-flash-image",
+    "model": "google/gemini-nano-banana-3",
     "aspect": "16:9",
-    "resolution": "2K",
+    "resolution": "1K",
     "out_dir": "keyframes"
   },
   "items": [
@@ -163,9 +184,10 @@ python3 <skill-dir>/scripts/image.py batch --manifest keyframes.json --dry-run
 python3 <skill-dir>/scripts/image.py batch --manifest keyframes.json
 ```
 
-Items run **one at a time**. A failure is reported and the batch continues;
-`--fail-fast` stops at the first failure. The summary gives the number of
-images and the actual total cost.
+Items run **one at a time**. Each item can override `model`, `aspect`,
+`resolution`, `background` and `refs`. A failure is reported and the batch
+continues; `--fail-fast` stops at the first failure. The summary gives the
+number of images and the actual total cost of the ones that succeeded.
 
 ## Verify the result
 
@@ -180,6 +202,10 @@ Open every image you report. A generation nobody looked at is not done.
 - **Text** — read it character by character. Image models still misspell.
 - **Artifacts** — extra limbs, duplicated props, a second light source that
   the story did not ask for.
+- **Transparent background** — check the alpha channel, not the preview:
+  `ffprobe -v error -show_entries stream=pix_fmt -of csv=p=0 assets/star.png`
+  must print `rgba`. Faint semi-transparent speckles around the object are
+  common; remove them if the asset goes over a light background.
 
 A useful trick: downscale all stills to the same width and put them in one row.
 Silhouettes that differ jump out; faces that differ do not.
@@ -197,6 +223,9 @@ passes. Do not retry the identical prompt repeatedly.
 | `must have between 0 and N items` | too many references | count the source frame too; drop a prop |
 | `Gemini could not generate an image (STOP)` | prompt filtered | reword once, then stop |
 | HTTP 400 on `resolution` | model has no such knob | omit `--resolution`; check `models` |
+| HTTP 400 `makes transparent images only from a reference image` | no text-to-transparent on this model | add `--ref`, or use the model the message names |
+| `a transparent background needs PNG` | model can only emit JPEG | choose a PNG-capable model |
+| `warning: ... holds JPEG data` | provider ignored the requested format | convert, or rename to match the real format |
 | HTTP 429 / 5xx | rate limit or provider error | the CLI retries 5/15/45 s, then reports |
 
 The CLI never retries a 4xx that is not the in-flight 402. A paid request is
