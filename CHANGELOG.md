@@ -14,8 +14,11 @@ Collection releases, newest first. The collection version is `apm.yml` and
 - `video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
   OpenRouter video job at a time, validates durations, frames, audio and the
   inputs a model requires, chains segments on the previous last frame, and
-  stitches clips into an mp4. Tested end-to-end on `tbc/mischief-1`; the
-  advanced modes are documented as untested.
+  stitches clips into an mp4. Tested on `tbc/mischief-1`, `veo-3.1-lite` (first
+  and last frame, audio), `seedance-2.0-mini` (reference, audio), `wan-3.0`
+  (text only, first frame, audio) and `happywan` (first frame, audio), and on
+  resuming an interrupted job. `extend` is untested: the provider rejects
+  `previous_job_id` on HappyWan and Grok is region-blocked.
 
 ## 0.5.0
 

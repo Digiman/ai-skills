@@ -1,6 +1,6 @@
 # Video models, limits and prices
 
-Checked against the live OpenRouter catalog on **2026-12-11**. The catalog is
+Checked against the live OpenRouter catalog on **2026-12-12**. The catalog is
 the source of truth:
 
 ```bash
@@ -22,6 +22,10 @@ prints the actual charge.
 - `supported_frame_images` — `first_frame`, `last_frame`, both, or none;
 - `supported_tasks` — `generate`, `edit`, `extend`, or `null`;
 - `generate_audio` — whether the model can produce sound;
+- `required_input_modalities` — inputs the request must carry. `text` alone
+  means text-to-video works; `image` means a first frame or reference is
+  mandatory; `video` or `audio` marks edit, upscale and avatar models this
+  skill does not drive;
 - `seed` — whether the seed parameter is supported;
 - `supported_qualities` — `low` / `high`, when the model trades speed for
   quality;
@@ -34,19 +38,19 @@ advertised and lets the API decide the rest, with the error message preserved.
 ## Model matrix
 
 Prices are per second of output at 720p unless noted, from the live catalog on
-2026-12-11. "measured" values come from this project and include the actual
+2026-12-12. "measured" values come from this project and include the actual
 `usage.cost`.
 
 | Model | Durations | Frames | Audio | Price | Use it for |
 |---|---|---|---:|---|---|
-| `tbc/mischief-1` | 3, 5 | first | no | $0.005/s 480p, $0.01/s 720p | cheapest smoke test |
-| `x-ai/grok-imagine-video-1.5-lite` | 1–15 | first | yes | $0.02/s 480p, $0.03/s 720p, $0.14/s 1080p + $0.01/image | cheap drafts |
+| `tbc/mischief-1` | 3, 5 | first | no | $0.005/s 480p, $0.01/s 720p | cheapest image-to-video smoke test; **needs an image** |
+| `x-ai/grok-imagine-video-1.5-lite` | 1–15 | first | yes | $0.02/s 480p, $0.03/s 720p, $0.14/s 1080p + $0.01/image | cheap drafts; HTTP 403 in the tested region |
 | `google/veo-3.1-lite` | 4, 6, 8 | first+last | yes | $0.03/s silent, $0.05/s with sound (720p); $0.05/$0.08 1080p | best quality per dollar for short shots |
 | `google/veo-3.1-fast` | 4, 6, 8 | first+last | yes | $0.08/s silent, $0.10/s with sound (720p) | final short shots |
 | `google/veo-3.1` | 4, 6, 8 | first+last | yes | $0.20/s silent, $0.40/s with sound (720p) | maximum quality |
-| `alibaba/wan-3.0` | 2–30 | first+last | yes | $0.10/s 720p; measured **$0.06/s** on a 30 s take | one continuous take, best value |
+| `alibaba/wan-3.0` | 2–30 | first+last | yes | $0.10/s 720p; measured **$0.06/s** on a 30 s take | text to video, one continuous take, best value |
 | `alibaba/wan-3.0-prime` | 2–30 | first+last | yes | $0.14/s 720p | premium Wan |
-| `alibaba/happywan` | **2–45** | first+last | yes | $0.10/s 720p | longest single take, extend |
+| `alibaba/happywan` | **2–45** | first+last | yes | $0.10/s 720p | longest single take |
 | `alibaba/happywan-prime` | 2–45 | first+last | yes | $0.14/s 720p | premium long take |
 | `bytedance/seedance-2.0-mini` | 4–15 | first+last | yes | token-priced, measured **$0.0764/s** 720p | cheap drafts with frames |
 | `bytedance/seedance-2.0-fast` | 4–15 | first+last | yes | token-priced, ~$0.122/s 720p | middle ground |
@@ -123,21 +127,52 @@ first frame does not exist if `cents_per_image_input` is set.
 | `ab_flash_s2.mp4` | `seedance-2.5-flash` | 4 s | $0.6110 | 0.1528 |
 | `test_s2.mp4` | `seedance-2.0` | 5 s | $0.7620 | 0.1525 |
 | `star_take.mp4` | `wan-3.0` | 30 s | $1.8000 | 0.0600 |
+| `veo_firstlast.mp4` | `veo-3.1-lite`, first+last+audio | 4 s | $0.2000 | 0.0500 |
+| `seedance_ref.mp4` | `seedance-2.0-mini`, ref+audio, 480p | 4 s | $0.1420 | 0.0355 |
+| `wan_first.mp4` | `wan-3.0`, first+audio, 480p | 2 s | $0.0600 | 0.0300 |
+| `happywan_gen.mp4` | `happywan`, first+audio, 480p | 2 s | $0.1000 | 0.0500 |
+| `wan_t2v.mp4` | `wan-3.0`, text only+audio, 480p | 2 s | $0.0600 | 0.0300 |
 
-The Wan catalogue price was $0.10/s at the time, but the measured charge was
-$0.06/s. The estimator uses the catalog, so it overestimates Wan; the sidecar
-records the truth.
+The Wan catalogue price was $0.10/s at 720p and $0.05/s at 480p at the time,
+but the measured charge was $0.06/s and $0.03/s. The estimator uses the
+catalog, so it overestimates Wan; the sidecar records the truth.
 
 ## Quirks
 
-**Wan 3.0 returns 30 fps and 1268×724**, not 1280×720. `stitch` normalizes.
+**Wan 3.0 returns 30 fps and keeps the aspect ratio of its first frame.** A
+1344×768 first frame gave 846×482 at 480p and 1268×724 at 720p instead of
+1280×720; a text-only request gave 854×480. `stitch` normalizes.
 
 **Seedance 2.5 Flash ignores `size`** and returns 1270×726. Accept it or
 normalize; do not assume the requested size.
 
-**Veo reference-to-video is limited to 8 seconds.** For a longer clip with a
-style reference, use `--first-frame` instead, or use another model. The CLI
-rejects `--ref` + `duration > 8` on Veo.
+**Veo reference-to-video is limited to 8 seconds, and not every Veo
+integration accepts references.** `google/veo-3.1-lite` returned HTTP 400 on
+`--ref`; the other Veo variants were not tried. For a longer clip with a style
+reference, use `--first-frame` or another model. The CLI rejects `--ref` with
+`duration > 8` on any Veo model.
+
+**`tbc/mischief-1` is image-to-video only.** The catalog lists
+`required_input_modalities: text, image`; a text-only request returned HTTP 400
+`requires image input` before any charge. The CLI now rejects it without a
+request.
+
+**Reference support is provider-specific.** `--ref` worked on
+`bytedance/seedance-2.0-mini`; `google/veo-3.1-lite` and `tbc/mischief-1`
+returned HTTP 400 `does not support image input references`. The catalog does
+not advertise reference support, so the CLI cannot know until the API responds;
+the request fails before any charge.
+
+**`extend` is provider-specific and unverified.** `alibaba/happywan` advertises
+`extend` in `supported_tasks`, but its provider returned HTTP 400 `does not
+support previous_job_id`, with a previous job created by the same model.
+`x-ai/grok-imagine-video` returned HTTP 403 in the tested region. No model
+completed `extend` in testing; `happywan-prime`,
+`gemini-omni-1.1-flash` and `gemini-omni-1.2-flash` also advertise it and were
+not tried with their own job. `extend` also continues only a job created by the
+same model: another model's job id is rejected with HTTP 400. Treat
+`supported_tasks` as a hint, not a guarantee; the request fails before any
+charge. Use `chain` for a longer result.
 
 **Audio price is model-specific.** Seedance's measured audio price was the same
 as silent; Veo charges more with sound (Lite 720p: $0.03→$0.05/s; Fast:
