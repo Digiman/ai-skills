@@ -326,6 +326,29 @@ class ValidationTests(unittest.TestCase):
         self.assertAlmostEqual(plan["estimate"]["total_usd"], 0.015)
 
 
+class RequestTests(unittest.TestCase):
+    def test_extend_omits_frame_geometry(self):
+        plan = make_plan(WAN, task="extend", previous_job_id="job-1")
+        self.assertIsNone(plan["aspect"])
+        body = video.build_video_body(plan)
+        self.assertEqual(body["task"], "extend")
+        self.assertEqual(body["previous_job_id"], "job-1")
+        self.assertNotIn("aspect_ratio", body)
+        self.assertNotIn("size", body)
+
+    def test_extend_rejects_explicit_aspect(self):
+        with self.assertRaises(video.orx.MediaError) as ctx:
+            make_plan(
+                WAN, task="extend", previous_job_id="job-1", aspect="16:9"
+            )
+        self.assertIn("inherits the frame", str(ctx.exception))
+
+    def test_generate_sends_aspect_ratio(self):
+        body = video.build_video_body(make_plan(WAN))
+        self.assertEqual(body["aspect_ratio"], "16:9")
+        self.assertNotIn("task", body)
+
+
 class FormattingTests(unittest.TestCase):
     def test_condense_ranges(self):
         self.assertEqual(video.condense_numbers([2, 3, 4, 5, 30]), "2-5, 30")

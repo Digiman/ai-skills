@@ -389,6 +389,13 @@ def resolve_video(
             f"supported: {condense_numbers(durations)}"
         )
 
+    extending = task == "extend"
+    if extending and (aspect is not None or size is not None):
+        raise orx.MediaError(
+            "extend inherits the frame from the previous job; "
+            "do not pass --aspect or --size"
+        )
+
     if size is not None:
         if aspect is not None:
             raise orx.MediaError("use either --size or --aspect/--resolution, not both")
@@ -402,8 +409,15 @@ def resolve_video(
         aspect_value = None
         resolution_value = None
     else:
-        aspect_value = _effective(
-            "aspect_ratio", aspect, DEFAULT_ASPECT, model.get("supported_aspect_ratios")
+        aspect_value = (
+            None
+            if extending
+            else _effective(
+                "aspect_ratio",
+                aspect,
+                DEFAULT_ASPECT,
+                model.get("supported_aspect_ratios"),
+            )
         )
         resolution_value = _effective(
             "resolution",
@@ -749,6 +763,11 @@ def generate_one(
     orx.write_sidecar(out, sidecar_payload)
 
     print(f"[video] wrote {out} ({size / 1024:.0f} KB, cost {orx.fmt_usd(cost)})")
+    if plan["task"] == "extend":
+        print(
+            "[video] extend: the output includes the previous clip; "
+            "use this file alone, do not concat it with the original"
+        )
     print(f"[video] sidecar: {sidecar}")
     return {
         "out": str(out),
