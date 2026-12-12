@@ -13,12 +13,13 @@ Collection releases, newest first. The collection version is `apm.yml` and
   sidecar. Tested on `gemini-2.5-flash-image` and `gemini-nano-banana-3`.
 - `video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
   OpenRouter video job at a time, validates durations, frames, audio and the
-  inputs a model requires, chains segments on the previous last frame, and
-  stitches clips into an mp4. Tested on `tbc/mischief-1`, `veo-3.1-lite` (first
-  and last frame, audio), `seedance-2.0-mini` (reference, audio), `wan-3.0`
-  (text only, first frame, audio) and `happywan` (first frame, audio), and on
-  resuming an interrupted job. `extend` is untested: the provider rejects
-  `previous_job_id` on HappyWan and Grok is region-blocked.
+  inputs a model requires, chains segments on the previous last frame, extends
+  a finished clip, and stitches clips into an mp4. Tested on `tbc/mischief-1`,
+  `veo-3.1-lite` (first and last frame, audio), `seedance-2.0-mini` (reference,
+  audio), `wan-3.0` (text only, first frame, audio), `happywan` (first frame,
+  audio) and `gemini-omni-1.1-flash` (text only, `extend`), and on resuming an
+  interrupted job. `extend` is verified on Gemini Omni only: HappyWan rejects
+  it and Grok is region-blocked.
 
 ## 0.5.0
 

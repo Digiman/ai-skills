@@ -63,7 +63,8 @@ Prices are per second of output at 720p unless noted, from the live catalog on
 | `black-forest-labs/flux-3-video` | 5–20 | first+last | yes | $0.17/s 720p | alternative style |
 | `black-forest-labs/flux-3-1-video` | 5–20 | first | yes | $0.10–0.12/s 720p (low/high), up to 4K | quality tiers |
 | `runway/gen-4.5` | 2–10 | first | no | $0.12/s 720p | alternative |
-| `google/gemini-omni-1.2-flash` | 3–15 | first+last | yes | ~$0.104/s 720p with sound | multimodal edits |
+| `google/gemini-omni-1.1-flash` | 3–10 | first+last | yes | $0.023/s 360p, $0.070/s 720p, $0.21/s 4K, all with sound; measured **$0.0695** per 3 s at 360p | `extend` (verified), cheap drafts |
+| `google/gemini-omni-1.2-flash` | 3–15 | first+last | yes | same SKUs as 1.1 | multimodal edits; `extend` advertised, not tried |
 
 The full catalog has 33 video models. Some are avatar/upscale/edit models with
 different contracts; the matrix above covers shot generation.
@@ -132,6 +133,8 @@ first frame does not exist if `cents_per_image_input` is set.
 | `wan_first.mp4` | `wan-3.0`, first+audio, 480p | 2 s | $0.0600 | 0.0300 |
 | `happywan_gen.mp4` | `happywan`, first+audio, 480p | 2 s | $0.1000 | 0.0500 |
 | `wan_t2v.mp4` | `wan-3.0`, text only+audio, 480p | 2 s | $0.0600 | 0.0300 |
+| `omni_gen.mp4` | `gemini-omni-1.1-flash`, text only+audio, 360p | 3 s | $0.0695 | 0.0232 |
+| `omni_extend.mp4` | `gemini-omni-1.1-flash`, `extend` of `omni_gen`, +audio | 6 s, 3 of them new | $0.0695 | 0.0232 |
 
 The Wan catalogue price was $0.10/s at 720p and $0.05/s at 480p at the time,
 but the measured charge was $0.06/s and $0.03/s. The estimator uses the
@@ -163,16 +166,19 @@ returned HTTP 400 `does not support image input references`. The catalog does
 not advertise reference support, so the CLI cannot know until the API responds;
 the request fails before any charge.
 
-**`extend` is provider-specific and unverified.** `alibaba/happywan` advertises
-`extend` in `supported_tasks`, but its provider returned HTTP 400 `does not
-support previous_job_id`, with a previous job created by the same model.
-`x-ai/grok-imagine-video` returned HTTP 403 in the tested region. No model
-completed `extend` in testing; `happywan-prime`,
-`gemini-omni-1.1-flash` and `gemini-omni-1.2-flash` also advertise it and were
-not tried with their own job. `extend` also continues only a job created by the
-same model: another model's job id is rejected with HTTP 400. Treat
-`supported_tasks` as a hint, not a guarantee; the request fails before any
-charge. Use `chain` for a longer result.
+**`extend` works on `google/gemini-omni-1.1-flash` and nowhere else it was
+tried.** A 3 s clip extended by 3 s cost $0.0695, the 360p rate for the new
+seconds only, and came back as one 6 s file that starts with a re-render of the
+original. Three rules, each from a rejected request:
+
+- the previous job must come from the same model;
+- the request carries no `aspect_ratio` or `size`; the CLI refuses them;
+- `supported_tasks` is a hint: `alibaba/happywan` advertises `extend` but
+  returns HTTP 400 `does not support previous_job_id` even for its own job, and
+  `x-ai/grok-imagine-video` returned HTTP 403 in the tested region.
+
+`happywan-prime` and `gemini-omni-1.2-flash` also advertise `extend` and were
+not tried. `chain` remains the model-independent way to get a longer clip.
 
 **Audio price is model-specific.** Seedance's measured audio price was the same
 as silent; Veo charges more with sound (Lite 720p: $0.03→$0.05/s; Fast:
@@ -190,8 +196,8 @@ refuses `--seed` when the model advertises `false`.
 use `status` with the job id; do not regenerate.
 
 **Extend is not advertised by every model.** `supported_tasks` lists it where
-the catalog knows; `null` means unknown. The API may still accept `extend` with
-`previous_job_id`. Keep the job id.
+the catalog knows; `null` means unknown. Keep the job id of every clip: it is
+the only input `extend` needs besides the prompt.
 
 ## Refreshing
 
