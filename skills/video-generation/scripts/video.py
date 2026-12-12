@@ -38,7 +38,6 @@ DEFAULT_DURATION = 4
 DEFAULT_ASPECT = "16:9"
 DEFAULT_RESOLUTION = "720p"
 DEFAULT_GAP = 10
-RESOLUTION_TOKENS = ("480p", "720p", "1080p", "2k", "4k")
 SHORT_SIDE = {"480p": 480, "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}
 
 
@@ -102,6 +101,18 @@ def _even(value: float) -> int:
     return max(2, int(round(value / 2.0)) * 2)
 
 
+def _is_resolution(token: str) -> bool:
+    """A resolution a catalog SKU can carry: 360p, 768p, 2k, 4k."""
+    return bool(re.fullmatch(r"\d{3,4}p|[24]k", token))
+
+
+def _short_side(resolution: str | None) -> int:
+    token = (resolution or DEFAULT_RESOLUTION).lower()
+    if re.fullmatch(r"\d{3,4}p", token):
+        return int(token[:-1])
+    return SHORT_SIDE.get(token, SHORT_SIDE[DEFAULT_RESOLUTION])
+
+
 def estimate_tokens(
     resolution: str | None, aspect: str | None, size: str | None, duration: int
 ) -> int:
@@ -109,7 +120,7 @@ def estimate_tokens(
         width, height = parse_size(size)
     else:
         ratio = parse_aspect(aspect)
-        short = SHORT_SIDE.get((resolution or DEFAULT_RESOLUTION).lower(), 720)
+        short = _short_side(resolution)
         if ratio >= 1:
             height, width = short, _even(short * ratio)
         else:
@@ -119,7 +130,7 @@ def estimate_tokens(
 
 def _qualifiers(key: str) -> tuple[str | None, str | None, str | None]:
     parts = key.lower().split("_")
-    resolution = next((p for p in parts if p in RESOLUTION_TOKENS), None)
+    resolution = next((p for p in parts if _is_resolution(p)), None)
     audio = None
     if "audio" in parts:
         if "with" in parts:
@@ -266,7 +277,7 @@ def price_hint(model: dict) -> str:
             value = value / 100.0 if key.startswith("cents") else value
             if "720p" in key:
                 per_second.append(value)
-            elif not any(token in key for token in RESOLUTION_TOKENS):
+            elif not any(_is_resolution(token) for token in key.split("_")):
                 generic.append(value)
     values = per_second or generic
     if values:

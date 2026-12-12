@@ -168,6 +168,22 @@ VIDEO_REQUIRED = {
     "pricing_skus": {"cents_per_second_output": "3"},
 }
 
+OMNI = {
+    "id": "google/gemini-omni-1.1-flash",
+    "supported_durations": list(range(3, 11)),
+    "supported_resolutions": ["360p", "720p", "1080p", "4K"],
+    "supported_aspect_ratios": ["16:9"],
+    "supported_frame_images": ["first_frame", "last_frame"],
+    "supported_tasks": ["generate", "edit", "extend"],
+    "generate_audio": True,
+    "seed": True,
+    "pricing_skus": {
+        "duration_seconds_with_audio": "0.104256",
+        "duration_seconds_with_audio_360p": "0.023172",
+        "duration_seconds_with_audio_720p": "0.069504",
+    },
+}
+
 
 def make_plan(model: dict, **overrides) -> dict:
     params = {
@@ -215,6 +231,15 @@ class PricingTests(unittest.TestCase):
         self.assertAlmostEqual(estimate["total_usd"], 0.3024)
         self.assertTrue(estimate["approx"])
         self.assertEqual(estimate["key"], "video_tokens")
+
+    def test_resolution_sku_beats_generic_price(self):
+        # 360p is not a common resolution: its SKU must still win over the
+        # generic per-second price, which is 4.5x higher.
+        cheap = video.estimate_usd(OMNI, 3, "360p", "16:9", None, None, True, 0)
+        base = video.estimate_usd(OMNI, 3, "720p", "16:9", None, None, True, 0)
+        self.assertEqual(cheap["key"], "duration_seconds_with_audio_360p")
+        self.assertAlmostEqual(cheap["base_usd"], 0.069516)
+        self.assertAlmostEqual(base["base_usd"], 0.208512)
 
     def test_grok_input_image(self):
         estimate = video.estimate_usd(GROK, 3, "480p", "16:9", None, None, None, 1)
@@ -319,6 +344,11 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(video.parse_size("1280x720"), (1280, 720))
         with self.assertRaises(video.orx.MediaError):
             video.parse_size("720p")
+
+    def test_token_estimate_uses_requested_short_side(self):
+        # 640x360 * 24 fps * 1 s / 1024, then 1366x768
+        self.assertEqual(video.estimate_tokens("360p", "16:9", None, 1), 5400)
+        self.assertEqual(video.estimate_tokens("768p", "16:9", None, 1), 24588)
 
 
 def main() -> int:
