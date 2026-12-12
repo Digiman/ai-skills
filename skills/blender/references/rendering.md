@@ -65,7 +65,10 @@ numbers behind the presets are in `scripts/bkit/video.py`, tuned by eye on the
 template scene at 1280x720; change them there, never in a scene script.
 
 Grading 48 frames at 1280x720 takes under a second, and the grain in `film`
-grew the clip by about 3 %.
+grew the clip by about 3 %. The grain is per pixel, so it has the same
+strength at 1080p as at 720p and only looks finer. It is deliberately subtle:
+grain cannot be taken out of a clip once it is encoded, and it can always be
+added.
 
 **If you touch the filter graphs, keep every stage in planar RGB**
 (`format=gbrp`). Two faults hide in ffmpeg's format negotiation and both are
@@ -82,12 +85,16 @@ graded still is still the last check.
 
 ## Time
 
-Measured on an M4 Pro with the Metal GPU, on the bundled template scene:
+Measured on an M4 Pro with the Metal GPU, on the bundled template scenes:
 
-| Preset | Resolution | Samples | Per frame |
-| --- | --- | --- | --- |
-| draft | 960x540 | 32 | about 1.2 s |
-| anim | 1280x720 | 64 | about 2.1 s |
+| Preset | Resolution | Samples | Per frame, plain template | Per frame, assets template |
+| --- | --- | --- | --- | --- |
+| draft | 960x540 | 32 | about 1.2 s | about 2.4 s |
+| anim | 1280x720 | 64 | about 2.1 s | about 2.7 s |
+| final | 1920x1080 | 256 | about 11 s | about 19 s |
+
+The assets template adds a studio HDRI, a textured floor and two models of
+72k polygons in total.
 
 The first render on a machine adds a minute or two while Cycles compiles its
 shaders. That cost is paid once.
@@ -95,7 +102,8 @@ shaders. That cost is paid once.
 These are a starting point, not a promise: glass, emissive surfaces, many
 lights and volumes all cost more. To estimate a final, render two or three
 frames with the final preset and multiply by the frame count. Ask the user
-before a run that looks longer than about ten minutes.
+before a run that looks longer than about ten minutes. A 48-frame final is
+already there: about 9 minutes without assets and about 16 with them.
 
 ## Noise and flicker
 

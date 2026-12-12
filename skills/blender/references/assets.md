@@ -80,15 +80,16 @@ so the origin of the downloaded file does not matter.
 
 Measured on an M4 Pro, 1280x720, 64 samples, the template scene:
 
-| Scene | Per frame |
-| --- | --- |
-| Three-point lights, flat floor | 2.10 s |
-| Studio HDRI instead of the lights | 2.67 s |
-| + PBR floor texture | 2.87 s |
-| + two models (72k polygons) | 2.65 s |
+| Scene | Per frame at `anim` | Per frame at `final` |
+| --- | --- | --- |
+| Three-point lights, flat floor | 2.10 s | about 11 s |
+| Studio HDRI instead of the lights | 2.67 s | |
+| + PBR floor texture | 2.87 s | |
+| + two models (72k polygons) | 2.65 s | about 19 s |
 
-Roughly a quarter more time for the full set. The first render on a machine
-adds a minute or two while Cycles compiles its shaders and loads the maps.
+Roughly a quarter more time for the full set at `anim`, and nearly twice as
+much at `final`. The first render on a machine adds a minute or two while
+Cycles compiles its shaders and loads the maps.
 
 Heavy models cost more than that: a 4.6-million-polygon tree will dominate the
 frame time. Keep the polycount in mind -- `place_model` records it on the
