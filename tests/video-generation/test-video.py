@@ -134,6 +134,40 @@ TEXT_ONLY = {
     "input_modalities": [{"type": "text"}],
 }
 
+MISCHIEF = {
+    "id": "tbc/mischief-1",
+    "supported_durations": [3, 5],
+    "supported_resolutions": ["480p", "720p"],
+    "supported_aspect_ratios": ["16:9"],
+    "supported_frame_images": ["first_frame"],
+    "supported_tasks": None,
+    "generate_audio": False,
+    "seed": True,
+    "required_input_modalities": ["text", "image"],
+    "pricing_skus": {"cents_per_video_output_second_480p": "0.5"},
+    "input_modalities": [
+        {
+            "type": "image",
+            "supported_inputs": {
+                "role": {"type": "enum", "values": ["first_frame"]}
+            },
+        }
+    ],
+}
+
+VIDEO_REQUIRED = {
+    "id": "example/video-upscale",
+    "supported_durations": None,
+    "supported_resolutions": ["720p"],
+    "supported_aspect_ratios": ["16:9"],
+    "supported_frame_images": [],
+    "supported_tasks": None,
+    "generate_audio": False,
+    "seed": False,
+    "required_input_modalities": ["video"],
+    "pricing_skus": {"cents_per_second_output": "3"},
+}
+
 
 def make_plan(model: dict, **overrides) -> dict:
     params = {
@@ -242,6 +276,29 @@ class ValidationTests(unittest.TestCase):
         with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
             plan = make_plan(WAN, refs=[tmp.name])
         self.assertEqual(len(plan["refs"]), 1)
+
+    def test_image_required_model_rejects_text_only(self):
+        with self.assertRaises(video.orx.MediaError) as ctx:
+            make_plan(MISCHIEF, duration=3, resolution="480p")
+        self.assertIn("requires an image input", str(ctx.exception))
+
+    def test_image_required_model_accepts_first_frame(self):
+        with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+            plan = make_plan(
+                MISCHIEF, duration=3, resolution="480p", first_frame=tmp.name
+            )
+        self.assertEqual(plan["input_images"], 1)
+
+    def test_video_required_model_is_rejected(self):
+        with self.assertRaises(video.orx.MediaError) as ctx:
+            make_plan(VIDEO_REQUIRED, duration=4)
+        self.assertIn("requires video input", str(ctx.exception))
+
+    def test_estimate_path_skips_required_inputs(self):
+        plan = make_plan(
+            MISCHIEF, duration=3, resolution="480p", check_inputs=False
+        )
+        self.assertAlmostEqual(plan["estimate"]["total_usd"], 0.015)
 
 
 class FormattingTests(unittest.TestCase):

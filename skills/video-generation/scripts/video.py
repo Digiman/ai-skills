@@ -297,6 +297,27 @@ def ref_limit(model: dict) -> int | None:
     return None if has_image_input else 0
 
 
+def check_required_inputs(
+    model: dict, *, has_image: bool, task: str | None
+) -> None:
+    """Refuse a request the catalog says cannot run: a mandatory input is
+    missing. `extend` is skipped: the previous job carries the inputs."""
+    if task == "extend":
+        return
+    model_id = str(model.get("id"))
+    required = model.get("required_input_modalities") or []
+    if "image" in required and not has_image:
+        raise orx.MediaError(
+            f"{model_id} requires an image input: add --first-frame or --ref"
+        )
+    blocked = [kind for kind in ("video", "audio") if kind in required]
+    if blocked:
+        raise orx.MediaError(
+            f"{model_id} requires {' and '.join(blocked)} input, which this CLI "
+            "does not send; choose a text-to-video or image-to-video model"
+        )
+
+
 def _effective(
     name: str, requested: str | None, default: str, allowed: list | None
 ) -> str | None:
@@ -343,6 +364,7 @@ def resolve_video(
     task: str | None,
     previous_job_id: str | None,
     input_images: int | None = None,
+    check_inputs: bool = True,
 ) -> dict:
     model_id = str(model.get("id"))
 
@@ -400,6 +422,11 @@ def resolve_video(
     for path in (first_frame, last_frame, *refs):
         if path and not Path(path).is_file():
             raise orx.MediaError(f"input image not found: {path}")
+
+    if check_inputs:
+        check_required_inputs(
+            model, has_image=bool(first_frame or last_frame or refs), task=task
+        )
 
     limit = ref_limit(model)
     if refs:
@@ -746,6 +773,7 @@ def cmd_models(args) -> int:
             f"frames={','.join(frames) or '-':<16} "
             f"tasks={','.join(tasks) or '-':<18} "
             f"audio={'yes' if model.get('generate_audio') else 'no':<3} "
+            f"needs={','.join(kind for kind in model.get('required_input_modalities') or [] if kind != 'text') or '-':<11} "
             f"{price_hint(model)}"
         )
     return 0
@@ -777,6 +805,7 @@ def cmd_estimate(args) -> int:
         task=None,
         previous_job_id=None,
         input_images=args.input_images,
+        check_inputs=False,
     )
     audio = "default" if args.audio is None else ("yes" if args.audio else "no")
     print(f"model: {model['id']}")

@@ -12,9 +12,10 @@ Collection releases, newest first. The collection version is `apm.yml` and
   with ordered reference images, and records the model, prompt and cost in a
   sidecar. Tested on `gemini-2.5-flash-image` and `gemini-nano-banana-3`.
 - `video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
-  OpenRouter video job at a time, validates durations, frames and audio, chains
-  segments on the previous last frame, and stitches clips into an mp4. Tested
-  end-to-end on `tbc/mischief-1`; the advanced modes are documented as untested.
+  OpenRouter video job at a time, validates durations, frames, audio and the
+  inputs a model requires, chains segments on the previous last frame, and
+  stitches clips into an mp4. Tested end-to-end on `tbc/mischief-1`; the
+  advanced modes are documented as untested.
 
 ## 0.5.0
 
