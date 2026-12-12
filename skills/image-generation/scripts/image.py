@@ -26,11 +26,23 @@ import _openrouter as orx
 DEFAULT_MODEL = "google/gemini-2.5-flash-image"
 DEFAULT_ASPECT = "16:9"
 DEFAULT_RESOLUTION = "1K"
+IMAGE_FORMATS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}
 
 
 # --------------------------------------------------------------------------- #
 # catalog helpers
 # --------------------------------------------------------------------------- #
+def sniff_image_format(blob: bytes) -> str | None:
+    """Format of an image by its magic bytes: png, jpeg, webp or gif."""
+    if blob.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if blob.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
+        return "webp"
+    if blob[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return None
 def _values(model: dict, param: str) -> list | None:
     spec = (model.get("supported_parameters") or {}).get(param) or {}
     values = spec.get("values")
@@ -138,6 +150,14 @@ def prepare_request(args, models: list[dict]) -> dict:
             )
         background = args.background
 
+    if background == "transparent":
+        formats = _values(model, "output_format")
+        if formats is not None and "png" not in formats:
+            raise orx.MediaError(
+                "a transparent background needs PNG, but this model outputs only "
+                f"{', '.join(formats)}"
+            )
+
     refs = [Path(p) for p in (args.ref or [])]
     for ref in refs:
         if not ref.is_file():
@@ -160,6 +180,7 @@ def prepare_request(args, models: list[dict]) -> dict:
         "background": background,
         "refs": refs,
         "ref_limit": limit,
+        "out": Path(args.out) if getattr(args, "out", None) else None,
     }
 
 
@@ -175,6 +196,14 @@ def build_body(plan: dict) -> dict:
         body["resolution"] = plan["resolution"]
     if plan["background"]:
         body["background"] = plan["background"]
+    formats = _values(plan["model"], "output_format")
+    wanted = IMAGE_FORMATS.get(plan["out"].suffix.lower()) if plan["out"] else None
+    if plan["background"] == "transparent":
+        wanted = "png"
+    # Left alone, a model answers in its own default format, whatever the
+    # output file is named.
+    if formats and wanted in formats:
+        body["output_format"] = wanted
     if plan["refs"]:
         body["input_references"] = [
             {"type": "image_url", "image_url": {"url": orx.data_url(ref)}}
@@ -183,7 +212,8 @@ def build_body(plan: dict) -> dict:
     return body
 
 
-def _write_image(result: dict, out: Path) -> int:
+def _write_image(result: dict, out: Path) -> tuple[int, str | None]:
+    """Save the first image; returns (bytes, actual format)."""
     items = result.get("data") or []
     if not items:
         raise orx.MediaError("response has no data[] items")
@@ -195,11 +225,13 @@ def _write_image(result: dict, out: Path) -> int:
         tmp = out.with_name(out.name + ".part")
         tmp.write_bytes(blob)
         tmp.replace(out)
-        return len(blob)
+        return len(blob), sniff_image_format(blob)
 
     url = item.get("url")
     if url:
-        return orx.download(url, out)
+        size = orx.download(url, out)
+        with open(out, "rb") as handle:
+            return size, sniff_image_format(handle.read(16))
 
     raise orx.MediaError(
         f"response item has neither b64_json nor url: {json.dumps(item)[:300]}"
@@ -244,7 +276,13 @@ def generate_one(args, models: list[dict]) -> dict:
     body = build_body(plan)
     result = orx.request("POST", "/images", body, timeout=600)
 
-    size = _write_image(result, out)
+    size, image_format = _write_image(result, out)
+    expected = IMAGE_FORMATS.get(out.suffix.lower())
+    if image_format and expected and image_format != expected:
+        print(
+            f"[image] warning: {out.name} holds {image_format.upper()} data, "
+            f"not {expected}"
+        )
     cost = (result.get("usage") or {}).get("cost")
     balance_after = orx.balance_after(balance_before, cost)
 
@@ -259,6 +297,7 @@ def generate_one(args, models: list[dict]) -> dict:
             "aspect_ratio": plan["aspect"],
             "resolution": plan["resolution"],
             "background": plan["background"],
+            "format": image_format,
             "refs": [str(ref.resolve()) for ref in refs],
             "ref_limit": limit,
             "out": str(out.resolve()),

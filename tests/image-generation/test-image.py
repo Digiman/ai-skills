@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib.util
 import sys
 import tempfile
@@ -38,6 +39,29 @@ GOOGLE = {
         {"type": "text"},
     ],
 }
+
+SEEDREAM = {
+    "id": "bytedance-seed/seedream-5-0-flash",
+    "supported_parameters": {
+        "aspect_ratio": {"type": "enum", "values": ["16:9"]},
+        "output_format": {"type": "enum", "values": ["png", "jpeg"]},
+        "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+    },
+    "input_modalities": [{"type": "text"}],
+}
+
+JPEG_ONLY = {
+    "id": "example/jpeg-only",
+    "supported_parameters": {
+        "aspect_ratio": {"type": "enum", "values": ["16:9"]},
+        "output_format": {"type": "enum", "values": ["jpeg"]},
+        "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+    },
+    "input_modalities": [{"type": "text"}],
+}
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+JPEG_MAGIC = b"\xff\xd8\xff\xe0" + b"\x00" * 8
 
 
 def make_args(**overrides) -> argparse.Namespace:
@@ -121,6 +145,54 @@ class PrepareTests(unittest.TestCase):
     def test_missing_ref_file(self):
         with self.assertRaises(image.orx.MediaError):
             image.prepare_request(make_args(ref=["/no/such/file.png"]), [GOOGLE])
+
+
+class FormatTests(unittest.TestCase):
+    def test_sniff_image_format(self):
+        self.assertEqual(image.sniff_image_format(PNG_MAGIC), "png")
+        self.assertEqual(image.sniff_image_format(JPEG_MAGIC), "jpeg")
+        self.assertIsNone(image.sniff_image_format(b"not an image"))
+
+    def test_output_format_follows_file_extension(self):
+        plan = image.prepare_request(
+            make_args(model=SEEDREAM["id"], out="keyframe.png"), [SEEDREAM]
+        )
+        self.assertEqual(image.build_body(plan)["output_format"], "png")
+
+    def test_transparent_background_forces_png(self):
+        plan = image.prepare_request(
+            make_args(
+                model=SEEDREAM["id"], out="keyframe.jpg", background="transparent"
+            ),
+            [SEEDREAM],
+        )
+        body = image.build_body(plan)
+        self.assertEqual(body["output_format"], "png")
+        self.assertEqual(body["background"], "transparent")
+
+    def test_transparent_rejected_when_model_cannot_emit_png(self):
+        with self.assertRaises(image.orx.MediaError) as ctx:
+            image.prepare_request(
+                make_args(
+                    model=JPEG_ONLY["id"], out="x.png", background="transparent"
+                ),
+                [JPEG_ONLY],
+            )
+        self.assertIn("needs PNG", str(ctx.exception))
+
+    def test_no_output_format_when_model_does_not_advertise_it(self):
+        plan = image.prepare_request(make_args(out="x.png"), [GOOGLE])
+        self.assertNotIn("output_format", image.build_body(plan))
+
+    def test_write_image_reports_the_real_format(self):
+        # A model can answer with JPEG whatever the output is named.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "x.png"
+            payload = {"data": [{"b64_json": base64.b64encode(JPEG_MAGIC).decode()}]}
+            size, image_format = image._write_image(payload, out)
+            self.assertEqual(out.read_bytes(), JPEG_MAGIC)
+        self.assertEqual(size, len(JPEG_MAGIC))
+        self.assertEqual(image_format, "jpeg")
 
 
 class ManifestTests(unittest.TestCase):
