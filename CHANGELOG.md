@@ -5,6 +5,18 @@ Collection releases, newest first. The collection version is `apm.yml` and
 `SKILL.md` (`metadata.version`). Format: one line per changed skill. See
 `AGENTS.md` for the versioning rules.
 
+## 0.5.0
+
+- `blender` 0.1.0: new. Build Blender scenes as headless Python scripts with
+  the bundled bkit helpers, render stills and frame sequences with Cycles on
+  the GPU, and assemble clips with ffmpeg through the `bk` CLI. Poly Haven
+  assets: `bk assets search|fetch|list|path` puts HDRIs, PBR texture sets and
+  models into a cache shared by every project (`~/.cache/blender-kit`);
+  `bkit.assets_scene` applies them to a scene (`hdri_world`, `pbr_material`,
+  `place_model`). `bk install` writes a Blender startup script so `import bkit`
+  works in any session, GUI included. Colour grades applied after the render
+  (`bk grade`, `bk encode --grade`): clean, bloom and film.
+
 ## 0.4.0
 
 - `azure-devops-workitems` 0.4.0: writes and branch creation. `--comment` /

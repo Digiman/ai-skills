@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""bk -- build and render Blender scenes with the bkit helpers.
+
+    bk doctor
+    bk render scenes/shot.py --preset draft --frames 1 --out renders/shot
+    bk grade renders/shot/still_f0001.png --out renders/shot/graded.png --grade film
+    bk encode renders/shot --out renders/shot/clip.mp4 --grade film
+    bk contact renders/shot --out renders/shot/sheet.jpg
+    bk assets search hdri --category studio --limit 10
+    bk assets fetch hdri studio_small_08 --res 2k
+    bk install
+
+`render` runs a scene script in headless Blender with bkit on the import path;
+every flag after the script goes to the script. The other subcommands are plain
+Python and do not need Blender. Add --verbose to `render` to see Blender's
+per-sample progress.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+
+# The skill folder is copied into every consumer's harness, so nothing may
+# write bytecode into it.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(SCRIPTS))
+
+from bkit import assets, blender, video  # noqa: E402
+
+# The startup script `bk install` writes into Blender's user folder.
+HOOK_NAME = "blender_kit.py"
+
+# Printed by `bk doctor` so the GPU line does not depend on Blender's own output.
+DEVICE_PROBE = """
+import bpy
+p = bpy.context.preferences.addons['cycles'].preferences
+for backend in ('METAL', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
+    try:
+        p.compute_device_type = backend
+    except TypeError:
+        continue
+    p.get_devices()
+    gpus = [d.name for d in p.devices if d.type == backend]
+    if gpus:
+        print('BK-GPU', backend, ', '.join(gpus))
+print('BK-CPU', next((d.name for d in p.devices if d.type == 'CPU'), 'unknown'))
+"""
+
+
+def cmd_doctor(_args):
+    ok = True
+    print(f"kit       {SCRIPTS}")
+    print(f"python    {sys.version.split()[0]}")
+
+    binary = blender.find_blender()
+    if binary is None:
+        print("blender   NOT FOUND - install Blender or set BLENDER_BIN")
+        ok = False
+    else:
+        found = blender.version(binary)
+        label = ".".join(str(n) for n in found) if found else "version unknown"
+        print(f"blender   {binary} ({label})")
+        for line in _probe_devices(binary):
+            print(f"          {line}")
+        if found is not None:
+            hook = _blender_user_dir(found) / "scripts" / "startup" / HOOK_NAME
+            if hook.is_file():
+                print(f"          GUI hook installed: `import bkit` works in the Blender GUI")
+            else:
+                print("          GUI hook not installed - run `bk install` to use bkit in the Blender GUI")
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        print("ffmpeg    NOT FOUND on PATH - clips cannot be encoded")
+        ok = False
+    else:
+        print(f"ffmpeg    {ffmpeg}")
+
+    count, size = assets.cache_stats()
+    print(f"assets    {assets.cache_dir()} ({count} installed, {size / 1e6:.0f} MB)")
+    return 0 if ok else 1
+
+
+def cmd_render(args):
+    binary = blender.find_blender()
+    if binary is None:
+        print("blender not found - install Blender or set BLENDER_BIN", file=sys.stderr)
+        return 2
+    script = Path(args.script)
+    if not script.is_file():
+        print(f"no such scene script: {script}", file=sys.stderr)
+        return 2
+
+    flags = list(args.flags)
+    if flags[:1] == ["--"]:
+        flags = flags[1:]
+    verbose = "--verbose" in flags
+    flags = [flag for flag in flags if flag != "--verbose"]
+    cmd = _blender_cmd(binary, "--python-exit-code", "1", "-P", str(script), "--", *flags)
+    return _run_blender(cmd, verbose)
+
+
+def cmd_assets(args):
+    """search, list, fetch, path -- the Poly Haven catalogue and the local cache."""
+    if args.assets_command == "search":
+        try:
+            found = assets.search(args.kind, category=args.category, order=args.order, limit=args.limit)
+        except (RuntimeError, ValueError) as exc:
+            print(f"search failed: {exc}", file=sys.stderr)
+            return 1
+        if not found:
+            print("nothing matched")
+            return 0
+        for item in found:
+            detail = ""
+            if item.get("polycount"):
+                detail = f" {item['polycount']} polys"
+            elif item.get("dimensions"):
+                detail = " " + "x".join(str(round(value)) for value in item["dimensions"][:3]) + " mm"
+            print(f"  {item['id'][:34]:34s} {item['downloads']:>9}{detail}  "
+                  f"{', '.join(item['categories'][:4])[:60]}")
+        return 0
+
+    if args.assets_command == "list":
+        for key in assets.installed():
+            print(f"  {key}")
+        return 0
+
+    if args.assets_command == "path":
+        try:
+            for entry in assets.plan(args.kind, args.id, args.resolution, args.maps):
+                print(assets.file_path(args.kind, args.id, args.resolution, entry["filename"]))
+        except (RuntimeError, ValueError) as exc:
+            print(f"path failed: {exc}", file=sys.stderr)
+            return 1
+        return 0
+
+    try:
+        files = assets.download(args.kind, args.id, args.resolution, args.maps)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"fetch failed: {exc}", file=sys.stderr)
+        return 1
+    total = sum(file.stat().st_size for file in files)
+    print(f"fetched {len(files)} file(s), {total / 1e6:.1f} MB into {assets.cache_dir()}")
+    for file in files:
+        print(f"  {file}")
+    return 0
+
+
+def cmd_install(args):
+    """Make `import bkit` work in any Blender session, GUI included.
+
+    Writes a startup script into Blender's user scripts directory. Blender runs
+    it before anything else, so bkit is on the import path from the first
+    command, and bytecode is kept out of the skill folder -- which would
+    otherwise ship to every consumer.
+    """
+    target = args.blender_scripts
+    if target is None:
+        version = blender.version(blender.find_blender()) if blender.find_blender() else None
+        if version is None:
+            print("cannot find Blender; pass --blender-scripts <dir>", file=sys.stderr)
+            return 2
+        target = _blender_user_dir(version)
+
+    startup = target / "scripts" / "startup"
+    startup.mkdir(parents=True, exist_ok=True)
+    script = startup / HOOK_NAME
+    script.write_text(
+        "# Written by `bk install`. Puts bkit on the import path for every\n"
+        "# Blender session, and keeps Python from writing bytecode into the\n"
+        "# skill folder, which would ship to every consumer of the skill.\n"
+        "import sys\n"
+        "\n"
+        "sys.dont_write_bytecode = True\n"
+        f"sys.path.insert(0, {str(SCRIPTS)!r})\n",
+        encoding="utf-8",
+    )
+    print(f"wrote {script}")
+    print("Blender runs startup scripts before any --python expression, so `import bkit` "
+          "now works in any session, GUI or headless.")
+    print("Re-run `bk install` after a Blender upgrade: the path is per version.")
+    return 0
+
+
+def cmd_encode(args):
+    try:
+        video.encode(args.frames_dir, args.out, fps=args.fps, crf=args.crf,
+                     audio=args.audio, pattern=args.pattern, grade=args.grade)
+    except (FileNotFoundError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"encode failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out}")
+    return 0
+
+
+def cmd_grade(args):
+    try:
+        video.grade_image(args.source, args.out, args.grade)
+    except (FileNotFoundError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"grade failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out} ({args.grade})")
+    return 0
+
+
+def cmd_contact(args):
+    try:
+        video.contact_sheet(args.frames_dir, args.out, cols=args.cols, every=args.every,
+                            width=args.width, pattern=args.pattern)
+    except (FileNotFoundError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"contact sheet failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out}")
+    return 0
+
+
+def _blender_user_dir(version):
+    """Blender's folder for one version of its user scripts.
+
+    It is named by major.minor, so 5.3.1 keeps its files in .../Blender/5.3/.
+    """
+    return Path.home() / "Library" / "Application Support" / "Blender" / f"{version[0]}.{version[1]}"
+
+
+def _blender_cmd(binary, *args):
+    """A headless Blender command with bkit on the import path.
+
+    Blender ignores PYTHONPATH unless told to read the system environment, so
+    the path is inserted by an expression that runs before the scene script:
+    --python-expr is executed in command-line order, ahead of -P.
+    """
+    boot = (
+        "import sys; "
+        "sys.dont_write_bytecode = True; "
+        # Without this, Python's prints arrive after Blender's own log lines.
+        "sys.stdout.reconfigure(line_buffering=True); "
+        f"sys.path.insert(0, {str(SCRIPTS)!r})"
+    )
+    return [binary, "-b", "--factory-startup", "--python-expr", boot, *args]
+
+
+def _run_blender(cmd, verbose):
+    if verbose:
+        return subprocess.call(cmd)
+    # Blender prints a progress line per sample. An agent reading the output
+    # pays for every one of them and learns nothing from them.
+    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, bufsize=1)
+    for line in process.stdout:
+        if not line.startswith("Fra:"):
+            sys.stdout.write(line)
+    return process.wait()
+
+
+def _probe_devices(binary):
+    try:
+        done = subprocess.run(_blender_cmd(binary, "--python-expr", DEVICE_PROBE),
+                              capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [f"device probe failed: {exc}"]
+
+    found = []
+    for line in done.stdout.splitlines():
+        if line.startswith("BK-GPU "):
+            _, backend, names = line.split(" ", 2)
+            found.append(f"GPU       {backend}: {names}")
+        elif line.startswith("BK-CPU "):
+            found.append(f"CPU       {line.removeprefix('BK-CPU ')}")
+    return found or ["device probe returned nothing"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="bk", description="Build and render Blender scenes.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="show Blender, GPU, ffmpeg and the asset cache").set_defaults(func=cmd_doctor)
+
+    render = sub.add_parser("render", help="run a scene script in headless Blender")
+    render.add_argument("script", help="scene script; every flag after it goes to the script")
+    render.add_argument("flags", nargs=argparse.REMAINDER)
+    render.set_defaults(func=cmd_render)
+
+    grade = sub.add_parser("grade", help="grade one still, to judge the look before encoding a clip")
+    grade.add_argument("source")
+    grade.add_argument("--out", required=True)
+    grade.add_argument("--grade", required=True, choices=video.GRADES)
+    grade.set_defaults(func=cmd_grade)
+
+    encode = sub.add_parser("encode", help="turn a frame sequence into an mp4")
+    encode.add_argument("frames_dir")
+    encode.add_argument("--out", required=True)
+    encode.add_argument("--fps", type=int, default=24)
+    encode.add_argument("--crf", type=int, default=18)
+    encode.add_argument("--audio", help="sound file to mux in")
+    encode.add_argument("--grade", choices=video.GRADES, help="grade the frames on the way in")
+    encode.add_argument("--pattern", default=video.DEFAULT_PATTERN)
+    encode.set_defaults(func=cmd_encode)
+
+    contact = sub.add_parser("contact", help="tile frames into one image")
+    contact.add_argument("frames_dir")
+    contact.add_argument("--out", required=True)
+    contact.add_argument("--cols", type=int, default=4)
+    contact.add_argument("--every", type=int, default=1, help="use every Nth frame")
+    contact.add_argument("--width", type=int, default=480, help="tile width in pixels")
+    contact.add_argument("--pattern", default=video.DEFAULT_PATTERN)
+    contact.set_defaults(func=cmd_contact)
+
+    assets_parser = sub.add_parser("assets", help="search, list and fetch Poly Haven assets")
+    assets_sub = assets_parser.add_subparsers(dest="assets_command", required=True)
+
+    search = assets_sub.add_parser("search", help="search the Poly Haven catalogue")
+    search.add_argument("kind", choices=sorted(assets.TYPES))
+    search.add_argument("--category", help="category filter, e.g. studio, outdoor, wood")
+    search.add_argument("--order", choices=("popular", "new"), default="popular")
+    search.add_argument("--limit", type=int, default=20)
+    search.set_defaults(func=cmd_assets)
+
+    listing = assets_sub.add_parser("list", help="list the assets in the local cache")
+    listing.set_defaults(func=cmd_assets)
+
+    fetch = assets_sub.add_parser("fetch", help="download an asset into the cache")
+    fetch.add_argument("kind", choices=sorted(assets.TYPES))
+    fetch.add_argument("id")
+    fetch.add_argument("--res", dest="resolution", default="2k")
+    fetch.add_argument("--maps", nargs="+", default=list(assets.DEFAULT_MAPS))
+    fetch.set_defaults(func=cmd_assets)
+
+    path = assets_sub.add_parser("path", help="print where an asset's files belong")
+    path.add_argument("kind", choices=sorted(assets.TYPES))
+    path.add_argument("id")
+    path.add_argument("--res", dest="resolution", default="2k")
+    path.add_argument("--maps", nargs="+", default=list(assets.DEFAULT_MAPS))
+    path.set_defaults(func=cmd_assets)
+
+    install = sub.add_parser("install", help="link bkit into Blender so `import bkit` works anywhere")
+    install.add_argument("--blender-scripts", help="Blender's user scripts directory")
+    install.set_defaults(func=cmd_install)
+
+    parsed = parser.parse_args(argv)
+    return parsed.func(parsed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
