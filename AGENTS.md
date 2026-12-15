@@ -65,11 +65,16 @@ Every skill from every source installs into one flat directory per agent
 `code-review` over an unrelated one replaced it with no prompt and no warning.
 APM is safer — it refuses and asks for `--force` — but neither tool prevents it.
 
-**This repo's answer is the Claude plugin path, not a name prefix.** Skill
-names stay plain (`dotnet-versions`), and the collection carries the identity
-(`digiman-skills`). Plugin skills are namespaced as
-`/digiman-skills:dotnet-versions` and live in the plugin cache rather than
-`~/.claude/skills/`, so they cannot collide with a flat install at all.
+**New skills carry the `digiman-` prefix.** Every install path except the
+Claude plugin puts skills into one flat directory, so the name itself has to
+be unique: `digiman-image-generation`, not `image-generation`. The four skills
+released before 0.6.0 keep their plain names (`dotnet-versions`, `blender`, the
+two `azure-devops-*`), because renaming a published skill is a breaking change
+for anyone who installed it.
+
+The collection carries the identity as well (`digiman-skills`). Plugin skills
+are namespaced as `/digiman-skills:<name>` and live in the plugin cache rather
+than `~/.claude/skills/`, so they cannot collide with a flat install at all.
 
 The spec has no namespace mechanism. RFC
 [agentskills#312](https://github.com/agentskills/agentskills/issues/312)
