@@ -7,14 +7,14 @@ Collection releases, newest first. The collection version is `apm.yml` and
 
 ## 0.6.0
 
-- `image-generation` 0.1.0: new. Generates and batches images through
+- `digiman-image-generation` 0.1.0: new. Generates and batches images through
   OpenRouter, validates the live model catalog, keeps characters consistent
   with ordered reference images, requests the output format the file name
   promises, and records the model, prompt, real format and cost in a sidecar.
   Tested on `gemini-2.5-flash-image`, `gemini-nano-banana-3` and
   `seedream-5-0-flash`: single images, a real batch, two references and a
   transparent background.
-- `video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
+- `digiman-video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
   OpenRouter video job at a time, validates durations, frames, audio and the
   inputs a model requires, chains segments on the previous last frame, extends
   a finished clip, and stitches clips into an mp4. Tested on `tbc/mischief-1`,

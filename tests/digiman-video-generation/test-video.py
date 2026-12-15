@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decision-logic tests for the video-generation skill. No network calls."""
+"""Decision-logic tests for the digiman-video-generation skill. No network calls."""
 from __future__ import annotations
 
 import importlib.util
@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CANDIDATES = (
-    ROOT / "skills" / "video-generation" / "scripts",
-    ROOT / ".agents" / "skills" / "video-generation" / "scripts",
+    ROOT / "skills" / "digiman-video-generation" / "scripts",
+    ROOT / ".agents" / "skills" / "digiman-video-generation" / "scripts",
 )
 SCRIPTS = next(path for path in CANDIDATES if path.is_dir())
 sys.dont_write_bytecode = True

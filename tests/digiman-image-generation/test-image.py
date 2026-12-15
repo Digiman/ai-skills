@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decision-logic tests for the image-generation skill. No network calls."""
+"""Decision-logic tests for the digiman-image-generation skill. No network calls."""
 from __future__ import annotations
 
 import argparse
@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CANDIDATES = (
-    ROOT / "skills" / "image-generation" / "scripts",
-    ROOT / ".agents" / "skills" / "image-generation" / "scripts",
+    ROOT / "skills" / "digiman-image-generation" / "scripts",
+    ROOT / ".agents" / "skills" / "digiman-image-generation" / "scripts",
 )
 SCRIPTS = next(path for path in CANDIDATES if path.is_dir())
 sys.dont_write_bytecode = True

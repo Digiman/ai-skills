@@ -1,5 +1,5 @@
 ---
-name: video-generation
+name: digiman-video-generation
 description: Use when the user wants a video, clip, shot, or animation generated from text, a first or last frame, reference images, or an existing job - or when they mention Veo, Seedance, Wan, Hailuo, Grok Imagine, OpenRouter video generation, text-to-video, image-to-video, extending or chaining clips. Estimates cost and checks balance, submits one job at a time, polls to completion, can chain segments on the previous last frame, and stitches the result into an mp4.
 compatibility: Python 3.10+ with network access and an OpenRouter API key (OPENROUTER_API_KEY; a local config-file fallback is built in). ffmpeg and ffprobe on PATH for chain and stitch. No GPU required.
 license: MIT

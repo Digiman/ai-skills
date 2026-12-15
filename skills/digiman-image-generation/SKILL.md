@@ -1,5 +1,5 @@
 ---
-name: image-generation
+name: digiman-image-generation
 description: Use when the user wants an image generated, drawn, restyled, or edited from a description or reference images - keyframes, character sheets, storyboard stills, illustrations, icons, posters, product shots - or when they mention Gemini/Nano Banana, Seedream, FLUX, GPT Image, Recraft, or OpenRouter image generation. Generates through the bundled CLI, keeps characters consistent with ordered reference images, checks the result, and records model, prompt and cost in a sidecar.
 compatibility: Python 3.10+ with network access and an OpenRouter API key (OPENROUTER_API_KEY; a local config-file fallback is built in). No GPU, Blender or ComfyUI required. ffmpeg is not needed by this skill.
 license: MIT
