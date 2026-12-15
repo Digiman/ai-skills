@@ -55,8 +55,8 @@ class NameTests(unittest.TestCase):
     def test_legacy_list_matches_the_tree(self):
         # A stale entry would excuse a plain name that no longer exists, and a
         # missing one would fail a skill that is already installed elsewhere.
-        tree = {p.name for p in validate.SKILLS_DIR.iterdir()
-                if p.is_dir() and not p.name.startswith(validate.PREFIX)}
+        skill_dirs, _ = validate.discover_skills()
+        tree = {p.name for p in skill_dirs if not p.name.startswith(validate.PREFIX)}
         self.assertEqual(tree, set(validate.LEGACY_NAMES))
 
 

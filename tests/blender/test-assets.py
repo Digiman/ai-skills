@@ -8,7 +8,7 @@ paths, plans, and the manifest.
 
 Tests live at the repo root rather than inside the skill folder: both `npx
 skills` and `apm install` copy a skill folder whole, so anything under
-skills/<name>/ ships to every consumer.
+skills/<category>/<name>/ ships to every consumer.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "skills" / "blender" / "scripts" / "bkit" / "assets.py"
+SCRIPT = REPO_ROOT / "skills" / "media" / "blender" / "scripts" / "bkit" / "assets.py"
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("bkit_assets", SCRIPT)

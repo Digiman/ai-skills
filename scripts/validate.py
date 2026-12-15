@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check every skill in skills/ against the Agent Skills spec.
+"""Check every skill in skills/<category>/<name>/ against the Agent Skills spec.
 
 Validates the parts of the spec that can be checked mechanically: frontmatter
 required fields, name constraints, directory-name match, and the recommended
@@ -13,6 +13,7 @@ rather than a failed install for a consumer. Exits non-zero if any skill fails.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -25,6 +26,10 @@ except ImportError:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = REPO_ROOT / "skills"
+# Categories are the folder taxonomy under skills/. The list is closed: the
+# category folder is repo layout only, never part of a skill's install name.
+# Add a category here together with its path in both .claude-plugin manifests.
+CATEGORIES = ("development", "engineering", "media")
 MANIFEST = REPO_ROOT / "apm.yml"
 LICENSE_FILE = REPO_ROOT / "LICENSE"
 MAX_NAME = 64
@@ -53,6 +58,51 @@ ASCII_RE = re.compile(r"^[\x00-\x7f]*$")
 # counts because running the tests writes bytecode next to the script it loads.
 REPO_ONLY_SKILL_SUBDIRS = {"tests", "__pycache__"}
 TEXT_SUFFIXES = {".py", ".sh", ".md", ".json", ".yaml", ".yml", ".txt"}
+
+
+def discover_skills(skills_dir: Path | None = None) -> tuple[list[Path], list[str]]:
+    """Return skill dirs at skills/<category>/<name>/ and any layout problems.
+
+    Categories are a fixed allowlist. A skill directly under skills/, an
+    unknown category, an empty category, and two skills with the same leaf
+    name across categories are errors, because the installed namespace is flat.
+    """
+    root = SKILLS_DIR if skills_dir is None else skills_dir
+    dirs: list[Path] = []
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+
+    for entry in sorted(root.iterdir()):
+        if entry.name.startswith("."):
+            continue
+        if not entry.is_dir():
+            problems.append(
+                f"{entry.name} is a file; skills live in skills/<category>/<name>/")
+            continue
+        if entry.name not in CATEGORIES:
+            problems.append(
+                f"unknown category {entry.name!r}: expected one of {', '.join(CATEGORIES)}")
+            continue
+        children = [child for child in sorted(entry.iterdir())
+                    if not child.name.startswith(".")]
+        if not children:
+            problems.append(
+                f"category {entry.name!r} is empty; add a skill or remove the folder")
+            continue
+        for child in children:
+            rel = f"{entry.name}/{child.name}"
+            if not child.is_dir():
+                problems.append(
+                    f"{rel} is not a skill directory; expected skills/{rel}/SKILL.md")
+                continue
+            if child.name in seen:
+                problems.append(
+                    f"duplicate skill name {child.name!r} in {seen[child.name]} and {rel}: "
+                    f"install paths are flat, so every skill name must be unique")
+            else:
+                seen[child.name] = rel
+            dirs.append(child)
+    return dirs, problems
 
 
 def parse_skill(skill_dir: Path) -> list[str]:
@@ -157,8 +207,8 @@ def check_payload(skill_dir: Path) -> list[str]:
     """Packaging hazards: anything here breaks a consumer's install, not ours."""
     problems = []
     # A repo-only directory is reported once, however deep it is. The common
-    # case is skills/<name>/scripts/__pycache__, so a top-level-only check would
-    # miss the one that actually happens.
+    # case is skills/<category>/<name>/scripts/__pycache__, so a top-level-only
+    # check would miss the one that actually happens.
     reported: set[str] = set()
     for path in sorted(skill_dir.rglob("*")):
         rel = path.relative_to(skill_dir)
@@ -195,8 +245,8 @@ def check_payload(skill_dir: Path) -> list[str]:
 def check_manifest() -> list[str]:
     """apm.yml only has to satisfy the schema's two required fields."""
     if not MANIFEST.is_file():
-        return ["apm.yml missing; a skills/<name>/ tree still installs, but APM "
-                "synthesizes minimal metadata and apm pack warns"]
+        return ["apm.yml missing; a skills/<category>/<name>/ tree still installs, "
+                "but APM synthesizes minimal metadata and apm pack warns"]
     try:
         data = yaml.safe_load(MANIFEST.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
@@ -229,7 +279,6 @@ RESERVED_PLUGIN_NAMES = {"claude", "anthropic", "anthropics", "claude-code", "cl
 
 
 def _load_json(path: Path, problems: list[str]) -> dict | None:
-    import json
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -241,11 +290,44 @@ def _load_json(path: Path, problems: list[str]) -> dict | None:
     return data
 
 
+def expected_skill_paths() -> list[str]:
+    """The category directories the Claude manifests must list in `skills`."""
+    if not SKILLS_DIR.is_dir():
+        return []
+    return [f"./skills/{d.name}" for d in sorted(SKILLS_DIR.iterdir())
+            if d.is_dir() and not d.name.startswith(".")]
+
+
+def _check_skill_paths(label: str, raw: object, expected: list[str]) -> list[str]:
+    """A manifest's `skills` list must name exactly the category folders."""
+    if not isinstance(raw, list) or not all(isinstance(p, str) for p in raw):
+        return [f"{label} must be an array of directory paths"]
+    actual = [p.rstrip("/") for p in raw]
+    want = [p.rstrip("/") for p in expected]
+    problems: list[str] = []
+    duplicates = sorted({p for p in actual if actual.count(p) > 1})
+    if duplicates:
+        problems.append(f"{label} lists a directory more than once: {', '.join(duplicates)}")
+    missing = [p for p in want if p not in actual]
+    extra = [p for p in actual if p not in want]
+    if missing or extra:
+        detail = []
+        if missing:
+            detail.append(f"missing {', '.join(missing)}")
+        if extra:
+            detail.append(f"unexpected {', '.join(extra)}")
+        problems.append(
+            f"{label} does not match the skills/ category folders "
+            f"({'; '.join(detail)}). Declare: {json.dumps(expected)}")
+    return problems
+
+
 def check_plugin_manifests() -> list[str]:
     """Both are optional, so a missing one is not an error -- a broken one is."""
     problems: list[str] = []
     plugin = _load_json(PLUGIN_MANIFEST, problems) if PLUGIN_MANIFEST.is_file() else None
     market = _load_json(MARKETPLACE_MANIFEST, problems) if MARKETPLACE_MANIFEST.is_file() else None
+    expected_paths = expected_skill_paths()
 
     if plugin:
         name = plugin.get("name")
@@ -277,6 +359,15 @@ def check_plugin_manifests() -> list[str]:
                     problems.append("plugin.json author.name is required when author is an object")
             else:
                 problems.append("plugin.json author must be a string or an object")
+        if expected_paths:
+            if "skills" not in plugin:
+                problems.append(
+                    "plugin.json has no `skills` key; skills/ is grouped by category, "
+                    "so the default scan finds nothing. Declare: "
+                    f"{json.dumps(expected_paths)}")
+            else:
+                problems.extend(_check_skill_paths(
+                    "plugin.json skills", plugin.get("skills"), expected_paths))
 
     if market:
         for field in ("name", "owner", "plugins"):
@@ -312,6 +403,10 @@ def check_plugin_manifests() -> list[str]:
                     problems.append(
                         f"marketplace.json plugins[{i}].source {src!r} must start with './' "
                         f"unless metadata.pluginRoot is set")
+                if expected_paths and "skills" in entry:
+                    problems.extend(_check_skill_paths(
+                        f"marketplace.json plugins[{i}].skills",
+                        entry.get("skills"), expected_paths))
 
     # A `source: "./"` entry disables the default skills/ scan, so `skills` must
     # then be declared explicitly or the plugin loads with nothing in it.
@@ -322,7 +417,8 @@ def check_plugin_manifests() -> list[str]:
             if entry.get("source") == "./" and not entry.get("skills"):
                 problems.append(
                     f"marketplace.json plugins[{i}].source is './', which stops the default "
-                    f"skills/ scan; declare `skills: [\"./skills/\"]` or nothing loads")
+                    f"skills/ scan; declare the category folders in `skills`: "
+                    f"{json.dumps(expected_paths)}")
     return problems
 
 
@@ -427,20 +523,27 @@ def main() -> int:
     elif PLUGIN_MANIFEST.is_file() or MARKETPLACE_MANIFEST.is_file():
         print("ok    .claude-plugin")
 
-    skill_dirs = sorted(d for d in SKILLS_DIR.iterdir() if d.is_dir())
+    skill_dirs, layout_problems = discover_skills()
+    if layout_problems:
+        failed = True
+        print("FAIL  layout")
+        for problem in layout_problems:
+            print(f"        {problem}")
+
     if not skill_dirs:
         print("no skills found")
         return 1 if failed else 0
 
     for skill_dir in skill_dirs:
+        label = skill_dir.relative_to(SKILLS_DIR).as_posix()
         problems = parse_skill(skill_dir)
         if problems:
             failed = True
-            print(f"FAIL  {skill_dir.name}")
+            print(f"FAIL  {label}")
             for problem in problems:
                 print(f"        {problem}")
         else:
-            print(f"ok    {skill_dir.name}")
+            print(f"ok    {label}")
 
     version_problems = check_versions(skill_dirs)
     if version_problems:

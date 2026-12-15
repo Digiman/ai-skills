@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "azure-devops-workitems" / "scripts" / "ado.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "development" / "azure-devops-workitems" / "scripts" / "ado.py"
 spec = importlib.util.spec_from_file_location("ado", SCRIPT)
 ado = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ado)

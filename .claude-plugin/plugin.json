@@ -8,5 +8,6 @@
   "homepage": "https://github.com/digiman/ai-skills",
   "repository": "https://github.com/digiman/ai-skills",
   "license": "MIT",
-  "keywords": ["dotnet", "sdk", "azure-devops", "pull-requests", "image-generation", "video-generation", "openrouter", "skills"]
+  "keywords": ["dotnet", "sdk", "azure-devops", "pull-requests", "image-generation", "video-generation", "openrouter", "skills"],
+  "skills": ["./skills/development/", "./skills/engineering/", "./skills/media/"]
 }

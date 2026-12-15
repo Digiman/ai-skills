@@ -9,7 +9,7 @@ never run those paths.
 
 Tests live at the repo root rather than inside the skill folder: both `npx
 skills` and `apm install` copy a skill folder whole, so anything under
-skills/<name>/ ships to every consumer.
+skills/<category>/<name>/ ships to every consumer.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO_ROOT / "skills" / "blender" / "scripts"
+SCRIPTS = REPO_ROOT / "skills" / "media" / "blender" / "scripts"
 
 # Importing bkit from the skill folder would otherwise write __pycache__ next
 # to it, inside the skill, and that ships to every consumer.

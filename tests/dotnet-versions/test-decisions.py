@@ -7,7 +7,7 @@ the decisions, not the formatting.
 
 Tests live at the repo root rather than inside the skill folder: both `npx
 skills` and `apm install` copy a skill folder whole, so anything under
-skills/<name>/ ships to every consumer.
+skills/<category>/<name>/ ships to every consumer.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "skills" / "dotnet-versions" / "scripts" / "dotnet-versions.py"
+SCRIPT = REPO_ROOT / "skills" / "engineering" / "dotnet-versions" / "scripts" / "dotnet-versions.py"
 
 # Loading the script by path makes CPython write __pycache__ next to it, which
 # is inside the skill folder and would then ship to every consumer.
