@@ -5,6 +5,25 @@ Collection releases, newest first. The collection version is `apm.yml` and
 `SKILL.md` (`metadata.version`). Format: one line per changed skill. See
 `AGENTS.md` for the versioning rules.
 
+## 0.6.0
+
+- `digiman-image-generation` 0.1.0: new. Generates and batches images through
+  OpenRouter, validates the live model catalog, keeps characters consistent
+  with ordered reference images, requests the output format the file name
+  promises, and records the model, prompt, real format and cost in a sidecar.
+  Tested on `gemini-2.5-flash-image`, `gemini-nano-banana-3` and
+  `seedream-5-0-flash`: single images, a real batch, two references and a
+  transparent background.
+- `digiman-video-generation` 0.1.0: new. Estimates cost and checks balance, submits one
+  OpenRouter video job at a time, validates durations, frames, audio and the
+  inputs a model requires, chains segments on the previous last frame, extends
+  a finished clip, and stitches clips into an mp4. Tested on `tbc/mischief-1`,
+  `veo-3.1-lite` (first and last frame, audio), `seedance-2.0-mini` (reference,
+  audio), `wan-3.0` (text only, first frame, audio), `happywan` (first frame,
+  audio) and `gemini-omni-1.1-flash` (text only, `extend`), and on resuming an
+  interrupted job. `extend` is verified on Gemini Omni only: HappyWan rejects
+  it and Grok is region-blocked.
+
 ## 0.5.0
 
 - `blender` 0.1.0: new. Build Blender scenes as headless Python scripts with

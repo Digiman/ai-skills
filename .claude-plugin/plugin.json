@@ -1,12 +1,12 @@
 {
   "name": "digiman-skills",
   "description": "Custom Agent Skills for .NET and other developer workflows",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": {
     "name": "Andrey Kukharenko"
   },
   "homepage": "https://github.com/digiman/ai-skills",
   "repository": "https://github.com/digiman/ai-skills",
   "license": "MIT",
-  "keywords": ["dotnet", "sdk", "azure-devops", "pull-requests", "skills"]
+  "keywords": ["dotnet", "sdk", "azure-devops", "pull-requests", "image-generation", "video-generation", "openrouter", "skills"]
 }

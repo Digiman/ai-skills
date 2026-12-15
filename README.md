@@ -153,10 +153,12 @@ before writing one.
 
 | Skill | What it does |
 | ----- | ------------ |
-| [digiman-dotnet-versions](skills/digiman-dotnet-versions) | Audits installed .NET SDKs/runtimes against Microsoft's release index for support status and EOL, decides what to keep, checks `global.json` pins, and prints `sudo` commands for you to run. Never removes anything itself. |
+| [dotnet-versions](skills/dotnet-versions) | Audits installed .NET SDKs/runtimes against Microsoft's release index for support status and EOL, decides what to keep, checks `global.json` pins, and prints `sudo` commands for you to run. Never removes anything itself. |
 | [azure-devops-workitems](skills/azure-devops-workitems) | Read-only Azure DevOps work item reader: story, acceptance criteria, comments, links, linked PRs/commits, hierarchy tree, my-work lists, and branch/PR name suggestions as compact plain text, to enrich coding context cheaply. Uses a PAT or `az login`. See [setup](skills/azure-devops-workitems/references/setup.md). |
 | [azure-devops-pullrequests](skills/azure-devops-pullrequests) | Creates, lists, and reads Azure DevOps pull requests (summary, reviewers, open review comments, build/policy checks, accepts PR URLs), links work items, and edits title/description/draft state. Writes are dry-run by default; never pushes, merges, approves, or comments. Reads work with a read-only PAT; writes need a write PAT or `az login`. See [setup](skills/azure-devops-pullrequests/references/setup.md). |
 | [blender](skills/blender) | Builds Blender scenes as headless Python scripts with the bundled bkit helpers, renders stills and frame sequences with Cycles on the GPU, pulls HDRI lighting, PBR textures and models from Poly Haven into a shared cache, and assembles graded clips with ffmpeg through the `bk` CLI. |
+| [digiman-image-generation](skills/digiman-image-generation) | Generates and batches images through OpenRouter, validates the live model catalog, keeps characters consistent with ordered reference images, requests the output format the file name promises, and records the model, prompt and cost in a sidecar. |
+| [digiman-video-generation](skills/digiman-video-generation) | Estimates cost and checks balance, submits one OpenRouter video job at a time, validates durations, frames, audio and the inputs a model requires, chains segments on the previous last frame, extends a finished clip, and stitches clips into an mp4. |
 
 ## Verifying a change
 

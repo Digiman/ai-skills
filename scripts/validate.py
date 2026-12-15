@@ -32,6 +32,18 @@ MAX_DESCRIPTION = 1024
 MAX_COMPATIBILITY = 500
 MAX_SKILL_MD_LINES = 500
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# Every install path except the Claude plugin drops skills into one flat
+# directory, so a new name has to stand on its own: `digiman-image-generation`,
+# not `image-generation`. The four skills released before 0.6.0 keep their
+# plain names, because renaming a published skill breaks the install identity
+# of anyone who already has it. Add to this set only for a skill that shipped.
+PREFIX = "digiman-"
+LEGACY_NAMES = {
+    "azure-devops-pullrequests",
+    "azure-devops-workitems",
+    "blender",
+    "dotnet-versions",
+}
 ALLOWED_FRONTMATTER = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 # APM refuses to deploy non-ASCII frontmatter, so a non-ASCII value is an error
 # here rather than a blocked install for every consumer.
@@ -87,6 +99,12 @@ def parse_skill(skill_dir: Path) -> list[str]:
                 problems.append(f"name {fm_name!r} must be lowercase a-z/0-9 with single hyphens")
             if fm_name != name:
                 problems.append(f"name {fm_name!r} does not match directory {name!r}")
+
+    if name not in LEGACY_NAMES and not name.startswith(PREFIX):
+        problems.append(
+            f"new skill {name!r} must start with {PREFIX!r}: a flat install has "
+            f"no namespace, so the name itself has to be unique. Only the four "
+            f"skills released before 0.6.0 keep a plain name.")
 
     description = front.get("description")
     if description is not None:

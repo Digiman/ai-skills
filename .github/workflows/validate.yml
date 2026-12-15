@@ -33,6 +33,12 @@ jobs:
           [ "$found" = 1 ] || { echo "no tests found"; exit 1; }
 
       - name: Confirm APM sees the skills
+        # The installer reads release metadata from api.github.com. Anonymous
+        # calls share the runner IP's quota (60/hour), which has returned HTTP
+        # 403 on this repo twice. The installer reads GITHUB_TOKEN from the
+        # environment and sends it, so the call stops depending on that quota.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           curl -sSL https://aka.ms/apm-unix | sh
           apm pack --dry-run

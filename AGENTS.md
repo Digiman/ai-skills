@@ -47,8 +47,9 @@ machine, not yours.
 `name` and `description` are required. Everything else is optional.
 
 - `name` — 1-64 chars, `a-z` `0-9` and hyphens, no leading, trailing, or
-  consecutive hyphens. Must equal the directory name. Must start with
-  `digiman-`. See "Names are the install identity".
+  consecutive hyphens. Must equal the directory name. New skills must start
+  with `digiman-`; the four released before 0.6.0 keep their plain names. See
+  "Names are the install identity".
 - `description` — 1-1024 chars. Carries the entire burden of triggering, so
   name the trigger conditions and the keywords a user would actually type, not
   just the capability.
@@ -65,20 +66,28 @@ Every skill from every source installs into one flat directory per agent
 `code-review` over an unrelated one replaced it with no prompt and no warning.
 APM is safer — it refuses and asks for `--force` — but neither tool prevents it.
 
-**This repo's answer is the Claude plugin path, not a name prefix.** Skill
-names stay plain (`dotnet-versions`), and the collection carries the identity
-(`digiman-skills`). Plugin skills are namespaced as
-`/digiman-skills:dotnet-versions` and live in the plugin cache rather than
-`~/.claude/skills/`, so they cannot collide with a flat install at all.
+**New skills carry the `digiman-` prefix.** Every install path except the
+Claude plugin puts skills into one flat directory, so the name itself has to
+be unique: `digiman-image-generation`, not `image-generation`. The four skills
+released before 0.6.0 keep their plain names (`dotnet-versions`, `blender`, the
+two `azure-devops-*`), because renaming a published skill is a breaking change
+for anyone who installed it. `validate.py` enforces both halves: a new name
+without the prefix fails, and the legacy allowlist is the only way to skip it.
+
+The collection carries the identity as well (`digiman-skills`). Plugin skills
+are namespaced as `/digiman-skills:<name>` and live in the plugin cache rather
+than `~/.claude/skills/`, so they cannot collide with a flat install at all.
 
 The spec has no namespace mechanism. RFC
 [agentskills#312](https://github.com/agentskills/agentskills/issues/312)
 proposed `collection/skill-name`, closed without landing, and `name` still
 permits only `a-z`, `0-9` and hyphens. The plugin namespace is a Claude Code
 convention layered on top, not a spec feature — so on the `npx skills` and APM
-paths there is nothing protecting a generic name. If you add a skill whose name
-is common (`code-review`, `tdd`, `research`), say so in its PR; renaming later
-is a breaking change for anyone who installed the old name.
+paths there is nothing protecting a generic name. That is what the `digiman-`
+prefix buys: a new skill stays installable next to a popular `image-generation`
+from another author. The four legacy names have no such protection, so treat
+them as frozen — renaming one later is a breaking change for anyone who
+installed it.
 
 ## Three manifests, one skill tree
 
