@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CANDIDATES = (
-    ROOT / "skills" / "digiman-image-generation" / "scripts",
+    ROOT / "skills" / "media" / "digiman-image-generation" / "scripts",
     ROOT / ".agents" / "skills" / "digiman-image-generation" / "scripts",
 )
 SCRIPTS = next(path for path in CANDIDATES if path.is_dir())

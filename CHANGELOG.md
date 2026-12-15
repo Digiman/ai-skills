@@ -5,6 +5,16 @@ Collection releases, newest first. The collection version is `apm.yml` and
 `SKILL.md` (`metadata.version`). Format: one line per changed skill. See
 `AGENTS.md` for the versioning rules.
 
+## 0.7.0
+
+- Layout: skills are grouped into `skills/<category>/<name>/` — `development`
+  (`azure-devops-pullrequests`, `azure-devops-workitems`), `engineering`
+  (`dotnet-versions`) and `media` (`blender`, `digiman-image-generation`,
+  `digiman-video-generation`). Skill names, frontmatter and installed
+  directories are unchanged. APM selectors use the source path, for example
+  `engineering/dotnet-versions`. Claude manifests declare the category folders,
+  the validator enforces the layout, and `install.sh` repoints moved symlinks.
+
 ## 0.6.0
 
 - `digiman-image-generation` 0.1.0: new. Generates and batches images through

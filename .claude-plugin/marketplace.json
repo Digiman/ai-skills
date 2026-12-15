@@ -11,7 +11,7 @@
       "source": "./",
       "description": "Custom Agent Skills for .NET and other developer workflows",
       "category": "development",
-      "skills": ["./skills/"]
+      "skills": ["./skills/development/", "./skills/engineering/", "./skills/media/"]
     }
   ]
 }

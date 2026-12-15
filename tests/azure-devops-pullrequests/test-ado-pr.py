@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
-SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "azure-devops-pullrequests" / "scripts" / "ado_pr.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "development" / "azure-devops-pullrequests" / "scripts" / "ado_pr.py"
 spec = importlib.util.spec_from_file_location("ado_pr", SCRIPT)
 ado_pr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ado_pr)

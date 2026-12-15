@@ -13,14 +13,23 @@ identifier and the namespace plugin skills appear under.
 
 ## Layout
 
-- `skills/<name>/SKILL.md` — required. YAML frontmatter, then the instructions.
-- `skills/<name>/scripts/` — executable code the agent runs.
-- `skills/<name>/references/` — docs the agent reads on demand.
-- `skills/<name>/assets/` — templates and data.
+- `skills/<category>/<name>/SKILL.md` — required. YAML frontmatter, then the
+  instructions.
+- `skills/<category>/<name>/scripts/` — executable code the agent runs.
+- `skills/<category>/<name>/references/` — docs the agent reads on demand.
+- `skills/<category>/<name>/assets/` — templates and data.
 - `tests/<name>/test-*.py` — tests for the decision logic. Repo root, not in
   the skill: see "What ships" below.
 - `scripts/install.sh` — links each skill into `~/.agents/skills`.
 - `scripts/validate.py` — spec, packaging, and manifest checks.
+
+Skills are grouped into three category folders directly under `skills/`:
+`development`, `engineering` and `media`. The category is repo layout only:
+the leaf folder is still the skill `name`, and the installed namespace is
+flat. Only one category level is allowed. A category appears with its first
+skill; add it to `validate.py` and both `.claude-plugin` manifests (`skills`
+list) together. `validate.py` enforces the allowlist and rejects duplicate leaf
+names across categories.
 
 Do not create `.agents/skills/` here. `npx skills` scans both `skills/` and
 `.agents/skills/`, so a symlink between them doubles the discovery surface,
@@ -30,7 +39,7 @@ deploy a silent no-op. `./scripts/install.sh` covers the local machine.
 ## What ships
 
 Both package managers copy a skill folder **whole**. Anything under
-`skills/<name>/` lands in every consumer's harness directory. So:
+`skills/<category>/<name>/` lands in every consumer's harness directory. So:
 
 - Tests, fixtures, and repo tooling stay at the repo root. `validate.py`
   fails if a `tests/` directory appears inside a skill folder.
@@ -47,8 +56,9 @@ machine, not yours.
 `name` and `description` are required. Everything else is optional.
 
 - `name` — 1-64 chars, `a-z` `0-9` and hyphens, no leading, trailing, or
-  consecutive hyphens. Must equal the directory name. New skills must start
-  with `digiman-`; the four released before 0.6.0 keep their plain names. See
+  consecutive hyphens. Must equal the leaf directory name
+  (`skills/<category>/<name>/` → `<name>`). New skills must start with
+  `digiman-`; the four released before 0.6.0 keep their plain names. See
   "Names are the install identity".
 - `description` — 1-1024 chars. Carries the entire burden of triggering, so
   name the trigger conditions and the keywords a user would actually type, not
@@ -91,8 +101,9 @@ installed it.
 
 ## Three manifests, one skill tree
 
-`skills/<name>/SKILL.md` is the only thing that must exist. The manifests are
-thin wrappers over the same tree, and each needs a different piece of metadata:
+`skills/<category>/<name>/SKILL.md` is the only thing that must exist. The
+manifests are thin wrappers over the same tree, and each needs a different piece
+of metadata:
 
 - `apm.yml` — APM package identity. Only `name` and `version` are required.
 - `.claude-plugin/plugin.json` — Claude Code plugin. Only `name` is required.
@@ -105,8 +116,12 @@ then `/plugin install digiman-skills@digiman`.
 
 Two traps `validate.py` guards:
 
-- A marketplace entry with `source: "./"` **disables** the default `skills/`
-  scan, so it must declare `skills: ["./skills/"]` or the plugin loads empty.
+- Both Claude manifests must list the category folders in `skills`:
+  `["./skills/development/", "./skills/engineering/", "./skills/media/"]`.
+  A marketplace entry with `source: "./"` **disables** the default `skills/`
+  scan, and a plugin's default scan does not descend into category folders, so
+  a missing or stale `skills` list loads nothing or the wrong skills.
+  `validate.py` compares both lists with the folders on disk.
 - `plugin.json` `name` must not start with `claude-`, `anthropic-`,
   `anthropics-`, or `cc-plugin-`, and must not be one of Anthropic's own
   reserved names.
@@ -207,7 +222,7 @@ over a branch under review; add another commit instead.
 ```bash
 ./scripts/validate.py          # frontmatter, layout, manifests
 python3 tests/*/test-*.py      # decision logic
-apm audit --file skills/<name>/SKILL.md   # APM's own security scan
+apm audit --file skills/<category>/<name>/SKILL.md   # APM's own security scan
 npx skills add . --list        # confirm discovery finds each skill exactly once
 ```
 
