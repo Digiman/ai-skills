@@ -1,6 +1,7 @@
 # APM manifest. Makes this repo an installable APM package; a bare
-# skills/<name>/SKILL.md tree also works without it, but APM then synthesizes
-# minimal metadata and `apm pack` warns about the missing description.
+# skills/<category>/<name>/SKILL.md tree also works without it, but APM then
+# synthesizes minimal metadata and `apm pack` warns about the missing
+# description.
 #
 # Spec: https://microsoft.github.io/apm/reference/manifest-schema/
 # Collection release version. Keep equal to .claude-plugin/plugin.json; each
